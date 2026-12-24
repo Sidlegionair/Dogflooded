@@ -104,4 +104,74 @@ final class AnalyzerTest extends TestCase
         self::assertContains('throws', array_column($symbols['Payroll\Pay::execute']['edges'], 'type'));
         self::assertSame('Payroll\Extras::add', $symbols['Payroll\Pay::append']['edges'][0]['target']);
     }
+
+    public function testConstructedReceiversAreInferredWithinEachBlock(): void
+    {
+        $code = <<<'CODE'
+        <?php
+        namespace Tests;
+        use Enterprise\M001\Payroll as Pay;
+        class PayrollTest {
+            public function testPilot(): void {
+                $payroll = new Pay(new LocalHours(), new Reimbursement());
+                $other = new Different();
+                self::assertSame(1200, $payroll->calculate('pilot', 60));
+                $payroll = new OtherPayroll();
+                $payroll?->preview();
+                $payroll = factory();
+                $payroll->dynamic();
+                $payroll = new Pay();
+                if (enabled()) {
+                    $payroll = new Alternative();
+                    $payroll->inside();
+                } else {
+                    $payroll->otherBranch();
+                }
+                $payroll->after();
+            }
+            public function testSeparate(): void {
+                $payroll->calculate();
+            }
+        }
+        CODE;
+        $result = (new Analyzer())->parse('tests/PayrollTest.php', $code);
+        self::assertSame([], $result['errors']);
+        $symbols = array_column($result['symbols'], null, 'id');
+        $edges = array_column($symbols['Tests\PayrollTest::testPilot']['edges'], null, 'target');
+        $calls = ['Enterprise\M001\Payroll::calculate', 'Tests\OtherPayroll::preview', 'Tests\Alternative::inside'];
+        foreach ($calls as $id) {
+            self::assertSame('inferred', $edges[$id]['confidence']);
+            self::assertSame('calls', $edges[$id]['type']);
+        }
+        foreach (['?::dynamic', '?::otherBranch', '?::after'] as $id) {
+            self::assertSame('unresolved', $edges[$id]['confidence']);
+        }
+        $other = $symbols['Tests\PayrollTest::testSeparate']['edges'][0];
+        self::assertSame('?::calculate', $other['target']);
+        self::assertSame('unresolved', $other['confidence']);
+    }
+
+    public function testUncertainWritesInvalidateFileReceivers(): void
+    {
+        $code = <<<'CODE'
+        <?php
+        $service = new \Acme\Service();
+        $service->known();
+        doSomething($service = factory());
+        $service->nested();
+        $service = new \Acme\Service();
+        $alias =& $service;
+        $service->aliased();
+        $service = new \Acme\Service();
+        unset($service);
+        $service->gone();
+        CODE;
+        $result = (new Analyzer())->parse('run.php', $code);
+        self::assertSame([], $result['errors']);
+        $edges = array_column($result['symbols'][0]['edges'], null, 'target');
+        self::assertSame('inferred', $edges['Acme\Service::known']['confidence']);
+        foreach (['?::nested', '?::aliased', '?::gone'] as $id) {
+            self::assertSame('unresolved', $edges[$id]['confidence']);
+        }
+    }
 }

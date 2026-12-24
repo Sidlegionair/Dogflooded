@@ -43,6 +43,12 @@ def exercise(root):
         call(14, "shell"),
         call(15, "code_graph", symbol="Payroll", depth=9),
         call(16, "code_graph", symbol="Payroll", direction="out", type="implements"),
+        call(17, "code_impact", symbol="Payroll::total"),
+        call(18, "code_tests", path="Payroll.php"),
+        call(19, "code_context", task="Payroll", entryPoints=["Payroll::total"]),
+        call(20, "code_impact", path="Payroll.php", symbol="Payroll"),
+        call(21, "code_tests"),
+        call(22, "code_slice", symbol="Payroll::total", mode="dependencies", dependencies=["Payroll"]),
         "{",
         " " * 262144 + request("ping", "discarded"),
         request("ping", "still-alive"),
@@ -58,12 +64,12 @@ def exercise(root):
     assert "PayrollHidden" not in completed.stdout
     replies = [json.loads(line) for line in completed.stdout.splitlines()]
     assert all(r["jsonrpc"] == "2.0" for r in replies)
-    assert [r.get("id") for r in replies] == [*range(1, 17), None, "still-alive"]
+    assert [r.get("id") for r in replies] == [*range(1, 23), None, "still-alive"]
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     assert replies[0]["result"]["capabilities"] == {"tools": {}}
     tools = replies[1]["result"]["tools"]
     assert {t["name"] for t in tools} == {
-        "code_search", "code_orient", "code_slice", "code_status", "code_reset", "code_graph",
+        "code_context", "code_impact", "code_tests", "code_search", "code_orient", "code_slice", "code_status", "code_reset", "code_graph",
     }
     assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
     for response in replies[2:8]:
@@ -79,6 +85,11 @@ def exercise(root):
         assert response["error"]["code"] == -32602, response
     graph = json.loads(replies[15]["result"]["content"][0]["text"])
     assert graph["edges"][0]["target"] == "Payable"
+    for index in (16, 17, 18, 21):
+        assert not replies[index]["result"].get("isError"), replies[index]
+    for index in (19, 20):
+        assert replies[index]["error"]["code"] == -32602, replies[index]
+    assert "return 731;" in replies[18]["result"]["content"][0]["text"]
     assert replies[-2]["error"]["code"] == -32700
     assert replies[-1]["result"] == {}
 

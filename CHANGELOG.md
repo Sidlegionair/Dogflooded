@@ -15,3 +15,7 @@ Add static framework evidence, PSR-4 orientation and bounded Deptrac checks. 20 
 ## M4
 
 Add session-scoped, explicitly acknowledged source references, resets, restoration, forced reads and whole-fragment source budgets. 28 tests and 212 assertions plus protocol and static gates passed.
+
+## M5
+
+Add reverse impact, test discovery, deterministic task context, inferred straight-line local receivers and byte-span lookup. 36 tests and 274 assertions, all nine protocol tools and maximum-level static analysis across source, tests and benchmarks passed.

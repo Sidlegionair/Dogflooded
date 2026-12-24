@@ -42,12 +42,12 @@ final class Index
     {
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
-        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 3) {
+        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 4) {
             $this->db->exec('BEGIN IMMEDIATE;
                 DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
                 CREATE TABLE symbols(id TEXT COLLATE NOCASE, kind TEXT, path TEXT REFERENCES files ON DELETE CASCADE,
-                line INTEGER, endLine INTEGER, signature TEXT);
+                line INTEGER, endLine INTEGER, signature TEXT, startByte INTEGER, endByte INTEGER);
                 CREATE INDEX by_name ON symbols(id);
                 CREATE INDEX by_path ON symbols(path);
                 CREATE INDEX by_kind ON symbols(kind,id);
@@ -56,7 +56,7 @@ final class Index
                 CREATE INDEX by_source ON edges(source,type);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=3; COMMIT');
+                PRAGMA user_version=4; COMMIT');
         }
     }
 
@@ -110,9 +110,9 @@ final class Index
                 $parsed = $this->parser->parse($path, $code);
                 $this->rows('INSERT INTO files VALUES (?,?,?)', [$path,$hash,count($parsed['errors'])]);
                 foreach ($parsed['symbols'] as $s) {
-                    $this->rows('INSERT INTO symbols VALUES (?,?,?,?,?,?)', [
+                    $this->rows('INSERT INTO symbols VALUES (?,?,?,?,?,?,?,?)', [
                         $s['id'],$s['kind'],$path,$s['line'],$s['endLine'],
-                        mb_strcut(Repository::redact($s['signature']), 0, 2048)
+                        mb_strcut(Repository::redact($s['signature']), 0, 2048), $s['start'], $s['end']
                     ]);
                     foreach ($s['edges'] as $edge) {
                         $this->rows('INSERT INTO edges VALUES (?,?,?,?,?,?,?)', [
@@ -148,7 +148,7 @@ final class Index
      */
     public function search(array $args, bool $exact = false): array
     {
-        $sql = 'SELECT * FROM symbols WHERE 1';
+        $sql = 'SELECT id,kind,path,line,endLine,signature FROM symbols WHERE 1';
         $params = [];
         foreach (['kind','path','signature','namespace','query','symbol'] as $key) {
             $value = $args[$key] ?? '';
@@ -194,20 +194,33 @@ final class Index
             $this->last = 0;
             return ['error' => 'source_changed_retry'];
         }
+        $mode = $args['mode'] ?? 'implementation';
+        unset($hit['signature']);
+        if (in_array($mode, ['implementation', 'compact', 'dependencies'], true)) {
+            $span = $this->rows(
+                'SELECT startByte, endByte FROM symbols WHERE id=? AND path=? AND line=?',
+                [$hit['id'], $path, $hit['line']]
+            )[0];
+            $start = (int) $span['startByte'];
+            $end = (int) $span['endByte'];
+            if ($start < 0 || $end < $start || $end >= strlen($code)) {
+                return ['error' => 'invalid_span'];
+            }
+            $body = substr($code, $start, $end - $start + 1);
+            $text = $mode === 'compact' ? self::compact($body) : $body;
+            return $hit + ['mode' => $mode, 'source' => Repository::redact($text)];
+        }
         foreach ($this->parser->parse($path, $code)['symbols'] as $s) {
             if ($s['id'] !== $hit['id'] || $s['line'] !== $hit['line'] || $s['kind'] !== $hit['kind']) {
                 continue;
             }
             $body = substr($code, $s['start'], $s['end'] - $s['start'] + 1);
-            $mode = $args['mode'] ?? 'implementation';
             $text = match ($mode) {
                 'signature'=>$s['signature'],
                 'skeleton'=>$s['skeleton'],
                 'imports'=>trim($s['imports'] . "\n" . $body),
-                'compact'=>self::compact($body),
                 default=>$body
             };
-            unset($hit['signature']);
             return $hit + ['mode' => $mode,'source' => Repository::redact($text)];
         }
         return ['error' => 'invalid_span'];

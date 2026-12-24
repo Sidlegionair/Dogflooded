@@ -27,14 +27,30 @@ final class Engine
         if ($name === 'code_reset') {
             $this->session = new Session($this->index, $this->metrics);
         }
+        $this->index->rows('SAVEPOINT tool_snapshot');
+        try {
+            return $this->dispatch($name, $args);
+        } finally {
+            $this->index->rows('RELEASE tool_snapshot');
+        }
+    }
+
+    /** @param array<string,mixed> $args
+     * @return array<string,mixed>
+     */
+    private function dispatch(string $name, array $args): array
+    {
         return match ($name) {
-            'code_graph'=>(new Graph($this->index))->traverse($args),
-            'code_status'=>$this->index->status() + ['session' => $this->session->status()],
-            'code_reset'=>['reset' => $args['scope']],
-            'code_search'=>['symbols' => $this->index->search($args)],
-            'code_orient'=>$this->orient($args),
-            'code_slice'=>$this->session->slice($args),
-            default=>['error' => 'unknown_tool']
+            'code_impact' => (new Impact($this->index))->impact($args),
+            'code_tests' => (new Impact($this->index))->tests($args),
+            'code_context' => (new Context($this->index, $this->session))->build($args),
+            'code_graph' => (new Graph($this->index))->traverse($args),
+            'code_status' => $this->index->status() + ['session' => $this->session->status()],
+            'code_reset' => ['reset' => $args['scope']],
+            'code_search' => ['symbols' => $this->index->search($args)],
+            'code_orient' => $this->orient($args),
+            'code_slice' => $this->session->slice($args),
+            default => ['error' => 'unknown_tool']
         };
     }
 

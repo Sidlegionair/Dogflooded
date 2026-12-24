@@ -10,6 +10,7 @@ use PhpParser\ErrorHandler\Collecting;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
@@ -87,6 +88,7 @@ final class Analyzer
     private function scope(array $nodes): void
     {
         $file = null;
+        $types = [];
         foreach ($nodes as $node) {
             if ($node instanceof Stmt\Namespace_) {
                 $this->namespace = $node->name?->toString() ?? '';
@@ -95,6 +97,7 @@ final class Analyzer
                     $this->imports[] = 'namespace ' . $this->namespace . ';';
                 }
                 $this->scope($node->stmts);
+                $types = [];
                 continue;
             }
             if ($node instanceof Stmt\Use_ || $node instanceof Stmt\GroupUse) {
@@ -117,7 +120,7 @@ final class Analyzer
                 $symbol['endLine'] = $node->getEndLine();
                 $this->symbols[$file] = $symbol;
             }
-            $this->walk($node, $file, null, []);
+            $this->statement($node, $file, null, $types);
         }
     }
 
@@ -296,10 +299,50 @@ final class Analyzer
         }
         foreach ($node->getSubNodeNames() as $key) {
             $value = $node->{$key};
+            $blockTypes = $types;
             foreach (is_array($value) ? $value : [$value] as $child) {
                 if ($child instanceof Node && !$child instanceof Expr\Error) {
-                    $this->walk($child, $owner, $class, $types);
+                    if ($key === 'stmts' && !$node instanceof Stmt\ClassLike) {
+                        $this->statement($child, $owner, $class, $blockTypes);
+                    } else {
+                        $this->walk($child, $owner, $class, $types);
+                    }
                 }
+            }
+        }
+    }
+
+    /**
+     * Propagate direct constructions only through a straight-line block. Do not join
+     * branches or guess a receiver after aliases, nested writes or dynamic assignment.
+     * @param array<string,string> $types
+     */
+    private function statement(Node $node, ?int $owner, ?string $class, array &$types): void
+    {
+        $expr = $node instanceof Stmt\Expression ? $node->expr : null;
+        $assignment = $expr instanceof Expr\Assign && $expr->var instanceof Expr\Variable
+            && is_string($expr->var->name) ? $expr : null;
+        if ($types !== []) {
+            $simple = $expr !== null || $node instanceof Stmt\Return_ || $node instanceof Stmt\Echo_
+                || $node instanceof Stmt\Nop;
+            $unsafe = static fn(Node $n): bool => ($n instanceof Expr\Assign && $n !== $assignment)
+                || $n instanceof Expr\AssignRef || $n instanceof Expr\AssignOp || $n instanceof Expr\PreInc
+                || $n instanceof Expr\PostInc || $n instanceof Expr\PreDec || $n instanceof Expr\PostDec
+                || $n instanceof Expr\Include_ || $n instanceof Expr\Eval_
+                || ($n instanceof Node\ClosureUse && $n->byRef);
+            if (!$simple || (new NodeFinder())->findFirst($node, $unsafe) !== null) {
+                $isProperty = static fn(string $k): bool => str_starts_with($k, '->');
+                $types = array_filter($types, $isProperty, ARRAY_FILTER_USE_KEY);
+            }
+        }
+
+        // The right hand side still sees the previous receiver.
+        $this->walk($node, $owner, $class, $types);
+        if ($assignment !== null && $assignment->var instanceof Expr\Variable && is_string($assignment->var->name)) {
+            $variable = $assignment->var->name;
+            unset($types[$variable]);
+            if ($assignment->expr instanceof Expr\New_ && $assignment->expr->class instanceof Node\Name) {
+                $types[$variable] = $this->name($assignment->expr->class, $class);
             }
         }
     }

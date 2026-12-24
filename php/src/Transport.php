@@ -24,6 +24,11 @@ final readonly class Transport
         $builder = Server::builder()->setServerInfo('dogflooded-php', '0.1.0');
         $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
         foreach (self::tools() as $name => [$description, $properties, $required]) {
+            $choice = [];
+            if (in_array($name, ['code_tests', 'code_impact'], true)) {
+                $keys = $name === 'code_tests' ? ['symbol', 'path'] : ['symbol', 'path', 'diff'];
+                $choice['oneOf'] = array_map(static fn(string $key): array => ['required' => [$key]], $keys);
+            }
             $builder->addTool(
                 handler: fn(RequestContext $context): CallToolResult => $this->invoke($context),
                 name: $name,
@@ -33,7 +38,7 @@ final readonly class Transport
                     'properties' => $properties,
                     'required' => $required,
                     'additionalProperties' => false,
-                ],
+                ] + $choice,
             );
         }
 
@@ -45,7 +50,22 @@ final readonly class Transport
     {
         $text = ['type' => 'string', 'maxLength' => 4096];
         $limit = ['type' => 'integer', 'minimum' => 1, 'maximum' => 100];
+        $impact = [
+            'symbol' => $text + ['minLength' => 1],
+            'path' => $text + ['minLength' => 1],
+            'depth' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 8, 'default' => 3],
+            'limit' => $limit,
+        ];
         return [
+            'code_impact' => ['Find consumers of one symbol, file or unified diff.', $impact + [
+                'diff' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 65536],
+            ], []],
+            'code_tests' => ['Find related tests and possible gaps, without coverage claims.', $impact, []],
+            'code_context' => ['Assemble untrusted local source for a task.', [
+                'task' => $text + ['minLength' => 1],
+                'entryPoints' => ['type' => 'array', 'maxItems' => 10, 'items' => $text + ['minLength' => 1]],
+                'budget' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000],
+            ], ['task']],
             'code_search' => ['Search PHP symbols.', [
                 'query' => $text,
                 'kind' => $text,

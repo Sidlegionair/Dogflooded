@@ -1,0 +1,25 @@
+# MCP contract v1
+
+The stdio server advertises the complete input JSON Schemas via tools/list. Each tools/call result carries one JSON object encoded in content[0].text. Unknown inputs are rejected. Tool failures set isError and include an error code. Paths are relative to the configured repository. Symbol IDs use the fully qualified name without a leading backslash and Class::member for members. Use the ID from search for closures, anonymous classes and file scopes. Lines are one-based.
+
+| Tool | Input | Successful result |
+|---|---|---|
+| code_orient | Optional path prefix, limit | architecture with psr4 and optional deptrac, kinds with counts, symbols with id, kind, path and line |
+| code_search | Optional query, kind, namespace, signature, path prefix, limit | symbols with id, kind, path, line, endLine, signature |
+| code_slice | Required symbol, optional path, mode, budget, dependencies, knownHash, force, restore | id, kind, path, line, endLine, mode, estimatedTokens and either source with hash, reference with hash or truncated with omitted |
+| code_graph | Required symbol, optional direction out/in/both, depth, type, limit | edges, cycles as arrays of IDs, truncated |
+| code_impact | Exactly one of symbol, path or diff, optional depth, limit | roots, consumers, entryPoints, tests, gaps, truncated and optional unmapped count |
+| code_tests | Exactly one of symbol or path, optional depth, limit | roots, tests, gaps, truncated |
+| code_context | Required task, optional entryPoints and budget | items with reasons, estimatedTokens, truncated, omitted and optional retrievalLimited |
+| code_status | Empty object | files, symbols, edges, diagnostics count, lastChanged, refreshMs and session counters |
+| code_reset | Required scope session or index | reset scope. Rebuilding the index also forgets the current process's session. |
+
+Edge records contain source, target, type, path, line, confidence, evidence and traversal depth. Exact observations describe PHP declarations or statically identified references. Inferred candidates may depend on framework conventions or dynamic dispatch. Unresolved expressions have insufficient evidence. An edge is not proof of execution. A bounded traversal may omit cycles outside its visible graph. Test gaps mean no evidence was found within the search, never measured absence of coverage.
+
+## Slices and context
+
+Modes are implementation (default), imports, signature, skeleton, compact and dependencies. A skeleton abbreviates method bodies. Compact removes redundant whitespace tokens. Imports includes namespace and use statements in scope. Dependencies accepts up to 24 symbol IDs or discovers direct targets. Each dependency has its own digest. An omitted ID may be external, ambiguous or too large. Retry with a narrower mode, a path for ambiguous definitions or a larger budget. A source_changed_retry error invalidates freshness and requires a new call.
+
+Source budgets default to 8,000 and range from 1 to 100,000 estimated tokens. Divide UTF-8 bytes by 3.7 and round up per fragment. Estimates exclude the JSON envelope. The hash is lowercase SHA-256 of returned source bytes after redaction. Include knownHash only when that complete representation remains available. A repeated request without knownHash returns source. Use force for a fresh read. After compaction, reset the session and omit hashes for discarded material. Use restore with knownHash only for explicitly retained content after a reset or restart. No shared agent history.
+
+Input lines are capped at 256 KiB. Search and orientation return at most 100 records. Graph depth is at most 8, with a default of 2 and a maximum of 500 edges. A unified diff is data only and must fit 65,536 bytes. No Git operations or source changes occur.

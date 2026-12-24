@@ -39,6 +39,7 @@ final class IndexTest extends TestCase
         $reader->rows('BEGIN');
         self::assertSame('B', $reader->rows('SELECT target FROM edges')[0]['target']);
         $time = filemtime($path);
+        self::assertIsInt($time);
         file_put_contents($path, '<?php class A extends C {}');
         touch($path, $time);
         $writer->refresh();

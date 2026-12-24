@@ -6,8 +6,8 @@ Run from php/ with PHP 8.3+, Composer and Python 3 for the protocol test.
 
     composer install --no-plugins --no-scripts
     vendor/bin/phpunit --bootstrap vendor/autoload.php tests
-    vendor/bin/phpstan analyse --debug --level=max src
-    vendor/bin/phpcs --standard=PSR12 src bin/dogflooded tests
+    vendor/bin/phpstan analyse --memory-limit=512M --debug --level=max src tests bench
+    vendor/bin/phpcs --standard=PSR12 src bin/dogflooded tests bench
     python3 tests/protocol.py
 
 Consult ROADMAP.md before resuming. Keep confidence evidence and source fidelity ahead of savings. Never change global client settings or remove RTK or Code Graph.
