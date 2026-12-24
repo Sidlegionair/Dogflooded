@@ -17,7 +17,7 @@ require __DIR__ . '/fixtures.php';
 
 $modules = filter_var($argv[1] ?? '10', FILTER_VALIDATE_INT);
 $rounds = filter_var($argv[2] ?? '5', FILTER_VALIDATE_INT);
-if ($argc > 3 || !$modules || !$rounds || $modules < 1 || $rounds < 1 || $modules * $rounds > 10000) {
+if (count($argv ?? []) > 3 || !$modules || !$rounds || $modules < 1 || $rounds < 1 || $modules * $rounds > 10000) {
     fwrite(STDERR, "Usage: php bench/run.php [modules] [rounds] (positive integers, product <= 10000)\n");
     exit(2);
 }

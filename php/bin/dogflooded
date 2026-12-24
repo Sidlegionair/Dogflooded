@@ -18,7 +18,7 @@ try {
     $root = null;
     $refresh = null;
     $excludes = [];
-    for ($i = 1; $i < $argc; ++$i) {
+    for ($i = 1; $i < count($argv ?? []); ++$i) {
         if ($argv[$i] === '--no-metrics') {
             $metrics = false;
             continue;
