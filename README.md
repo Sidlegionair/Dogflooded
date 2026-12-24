@@ -4,7 +4,7 @@ A local, read-only MCP server for agents working in PHP and Laravel monoliths. S
 
 **Experimental preview on [php-native](https://github.com/Sidlegionair/Dogflooded/tree/php-native).** Keep Code Graph and RTK enabled. No agent-level replacement comparison has been completed.
 
-On a synthetic 10,000-file fixture, warm search took 6.83 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
+On a synthetic 10,000-file fixture, warm search took 7.47 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated 34.84%. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
 
 [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
@@ -22,7 +22,7 @@ php bin/dogflooded --root /absolute/path/to/application
 
 The last command waits for newline-delimited MCP JSON-RPC on stdin. Normally your client launches it. The first tool call creates an index in a private directory under XDG_CACHE_HOME or ~/.cache. Set an external writable cache directory when running in a container. Do not install dependencies in the target application.
 
-Add repeated `--exclude 'pattern'` arguments for project-specific secrets or generated code. The refresh interval defaults to 2,000 ms. Use `--refresh-ms 0` for full hash reconciliation on each request. This trades latency for freshness. Only changed files are reparsed.
+Add repeated `--exclude 'pattern'` arguments for project-specific secrets or generated code. The refresh interval defaults to 2,000 ms. Use `--refresh-ms 0` for full hash reconciliation on each request. This trades latency for freshness. Only changed files are reparsed. Default refresh checks file metadata, rehashes recent or changed files and reconciles all content at least once per minute of active querying. Check code_status for skipped or malformed source files.
 
 ## Connect a client
 

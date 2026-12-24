@@ -1,12 +1,13 @@
 # PHP development handoff
 
-The php-native branch is an experimental evaluation build. M1 through M6 have local implementation checkpoints. See CHANGELOG.md, AGENTS.md and BENCHMARKS.md for reproducible checks. Production readiness and integration parity remain open.
+The php-native branch is an evaluation build. See AGENTS.md for reproducible checks, CHANGELOG.md for milestones and BENCHMARKS.md for the synthetic workloads and client versions.
 
-## Next priorities
+## Remaining release gates
 
-1. Measure real agent performance on comparable, authorized enterprise tasks before considering Code Graph replacement. Verify all four clients in live sessions and extend the PHP matrix to newer releases.
-2. Bound refresh tail latency on larger heterogeneous projects. Content reconciliation currently reads all permitted files at each interval. SQLite has one writer. Test recovery during concurrent corruption and crashes.
-3. Extend receiver inference, inherited method resolution, PHPDoc template substitution, case-sensitive constant and property identities, dynamic provider registration and framework-version fixtures. External declarations can be absent. Configurable project-specific semantic rules are still limited to namespaces, layout, exclusions and a Deptrac subset.
-4. Evaluate broader Laravel patterns including resource expansion, middleware alias chains, provider precedence, custom facade mappings and validation DSLs. Runtime branching cannot be verified statically.
-5. Improve retrieval ranking across languages and namespaces. Current lexical ranking is bounded and uses names and signatures. Very large responses may have significant overhead beyond source budgets. Diff mapping only sees the indexed new side. Add actual coverage import separately if available.
-6. Harden against adversarial syntax, memory exhaustion, same-user filesystem races and sensitive literals. Review SECURITY.md before use with confidential repositories. Maintain the SDK pin and validate protocol changes on upgrade.
+1. Run matched agent tasks on authorized projects with functioning model credentials and the actual Code Graph deployment. The local Codex model request failed authentication. Compare correctness, cost, total input tokens and compaction events before retiring any existing integration.
+2. Test metadata and locking on the deployment filesystem. Each refresh still enumerates eligible paths. Profile memory and worst-case scan latency on larger heterogeneous projects.
+3. Extend framework-version fixtures for custom route registrars, controller groups, nested binding factories, middleware parameters and competing trait adaptations. Current templates cover direct concrete generic arguments and simple return slots. Dynamic runtime precedence cannot be proven without executing the application.
+4. Evaluate lexical ranking with non-English tasks and highly duplicated namespaces. Diff mapping sees only the indexed new side. Optional coverage import remains future work. Test discovery reports references only.
+5. Review the parser limits and secret exclusions against deployment policy. Keep immutable source snapshots or read-only mounts and resource isolation for hostile trees. Cache corruption recovery requires exclusive access.
+
+Keep RTK and Code Graph enabled until measured agent evidence supports a change.

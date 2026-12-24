@@ -1,0 +1,22 @@
+{
+  "tasks": 30,
+  "rtk": "rtk 1.4.0",
+  "results": {
+    "file": {
+      "estimatedTokens": 6630,
+      "markerHits": 30
+    },
+    "rtk": {
+      "estimatedTokens": 6630,
+      "markerHits": 30
+    },
+    "slice": {
+      "estimatedTokens": 2260,
+      "markerHits": 30
+    },
+    "mcpText": {
+      "estimatedTokens": 4320,
+      "markerHits": 30
+    }
+  }
+}

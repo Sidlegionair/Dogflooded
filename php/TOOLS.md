@@ -23,3 +23,9 @@ Modes are implementation (default), imports, signature, skeleton, compact and de
 Source budgets default to 8,000 and range from 1 to 100,000 estimated tokens. Divide UTF-8 bytes by 3.7 and round up per fragment. Estimates exclude the JSON envelope. The hash is lowercase SHA-256 of returned source bytes after redaction. Include knownHash only when that complete representation remains available. A repeated request without knownHash returns source. Use force for a fresh read. After compaction, reset the session and omit hashes for discarded material. Use restore with knownHash only for explicitly retained content after a reset or restart. No shared agent history.
 
 Input lines are capped at 256 KiB. Search and orientation return at most 100 records. Graph depth is at most 8, with a default of 2 and a maximum of 500 edges. A unified diff is data only and must fit 65,536 bytes. No Git operations or source changes occur.
+
+## Version 0.2 additions
+
+code_status includes lastHashed and lastChanged for the most recent refresh. affectedFiles lists up to 20 relative paths and diagnostic counts when errors exist. A response_too_large error signals that the 2 MiB JSON result cap was exceeded. Retry with smaller limits and discard session acknowledgements.
+
+Follow implements_method, inherits_method and specialized_return edges for statically inferred dispatch. Framework-specific evidence includes middleware_alias, validation_rule and facade_accessor edges. Dynamic values can remain unresolved. The default mode avoids rehashing stable files between periodic full scans.

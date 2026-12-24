@@ -157,13 +157,14 @@ try {
     }
 
     // Only the synthetic tree created by this invocation is writable in this benchmark.
-    $incremental = new Engine($repo, 0);
+    $incremental = new Engine($repo, 1);
     $incremental->call('code_status', []);
     $path = 'modules/M001/Payroll.php';
     $edit = str_replace('function gross(', 'function wages(', $repo->read($path), $edits);
     if ($edits !== 1 || file_put_contents($root . '/' . $path, $edit) !== strlen($edit)) {
         throw new RuntimeException('Fixture edit failed');
     }
+    usleep(3000);
     $start = hrtime(true);
     $status = $incremental->call('code_status', []);
     $elapsed = $ms($start);
@@ -193,6 +194,7 @@ try {
         'warmLoopMsIncludingScoring' => round($duration, 3),
         'warmToolCalls' => $toolCalls,
         'oneFileRefreshMs' => round($elapsed, 3),
+        'hashedFiles' => $status['lastHashed'],
         'changedFiles' => $status['lastChanged'],
         'peakPhpAllocatedBytes' => $peak,
         'indexBytesAfterClose' => $bytes,

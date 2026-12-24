@@ -23,3 +23,11 @@ Add reverse impact, test discovery, deterministic task context, inferred straigh
 ## M6 evaluation
 
 Added two reproducible synthetic runs, an isolated Git checkout test, offline installation checks and client configuration guidance. The 10,000-file run met the initial retrieval targets. Agent task accuracy and replacement readiness are unverified. Keep Code Graph and RTK.
+
+## 0.2.0 evaluation
+
+- Added process-local metadata reuse, full integrity sweeps and cache recovery leases. Schema 7 rebuilds the private index on first use.
+- Added incremental dispatch candidates, direct PHPDoc template substitution and case-sensitive constant, enum case and property slice lookup.
+- Extended static Laravel resource, middleware, validation, facade and factory resolution.
+- Added source diagnostics, response limits, a matched RTK reader benchmark and isolated checks of four MCP clients.
+- Local PHP 8.4 gates passed with 41 tests and 308 assertions. See BENCHMARKS.md for measured results and remaining agent comparison requirements.

@@ -7,8 +7,9 @@
     "initial": {
         "files": 1600,
         "diagnostics": 0,
-        "edges": 8800,
+        "edges": 9000,
         "symbols": 4800,
+        "lastHashed": 1600,
         "lastChanged": 1600,
         "refreshMs": 2000,
         "session": {
@@ -17,31 +18,32 @@
             "estimatedSourceTokensAvoided": 0
         }
     },
-    "coldMs": 556.669,
+    "coldMs": 799.1,
     "warmSamplesPerTool": 600,
     "warmMs": {
         "search": {
-            "p50": 0.5877,
-            "p95": 0.8496,
-            "p99": 1.4405
+            "p50": 0.6055,
+            "p95": 0.8719,
+            "p99": 0.9992
         },
         "slice": {
-            "p50": 0.0646,
-            "p95": 0.1379,
-            "p99": 0.1938
+            "p50": 0.0836,
+            "p95": 0.1819,
+            "p99": 0.2959
         },
         "graph": {
-            "p50": 0.0305,
-            "p95": 0.066,
-            "p99": 0.1493
+            "p50": 0.0327,
+            "p95": 0.0849,
+            "p99": 0.1392
         }
     },
-    "warmLoopMsIncludingScoring": 450.394,
+    "warmLoopMsIncludingScoring": 478.777,
     "warmToolCalls": 1800,
-    "oneFileRefreshMs": 39.746,
+    "oneFileRefreshMs": 23.741,
+    "hashedFiles": 1,
     "changedFiles": 1,
     "peakPhpAllocatedBytes": 10485760,
-    "indexBytesAfterClose": 5275648,
+    "indexBytesAfterClose": 5550080,
     "top1SearchCorrect": 600,
     "slicesCorrect": 600,
     "directInternalCalls": {

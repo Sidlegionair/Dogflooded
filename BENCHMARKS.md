@@ -15,27 +15,27 @@ Local run on Linux x86-64, PHP CLI 8.4.27, SQLite 3.46.1, AMD EPYC 9V45 host, tw
 
 | Metric | 1,600 PHP files | 10,000 PHP files |
 |---|---:|---:|
-| Symbols / edges | 4,800 / 8,800 | 30,000 / 55,000 |
-| Cold index, ms | 556.669 | 3,419.837 |
-| One changed file, ms | 39.746 | 206.539 |
-| PHP peak allocated during indexing and timed loop | 10 MiB | 16 MiB |
-| SQLite after close, bytes | 5,275,648 | 31,985,664 |
+| Symbols / edges | 4,800 / 9,000 | 30,000 / 56,250 |
+| Cold index, ms | 799.100 | 4,107.845 |
+| One changed file, ms | 23.741 | 103.018 |
+| PHP peak allocated during indexing and timed loop | 10 MiB | 22 MiB |
+| SQLite after close, bytes | 5,550,080 | 33,689,600 |
 | Timed calls | 1,800 | 5,625 |
-| Timed loop including scoring, ms | 450.394 | 10,481.056 |
+| Timed loop including scoring, ms | 478.777 | 10,905.748 |
 | Acknowledged repeats returned as references | 300/300 | 1,875/1,875 |
 
 Nearest-rank warm latencies in milliseconds, with 600 or 1,875 samples per tool. Each task performs a fully qualified name search, forced implementation slice and one-hop outbound graph query through Engine in the same process. No stdio or model latency is included.
 
 | Files | Tool | p50 | p95 | p99 |
 |---:|---|---:|---:|---:|
-| 1,600 | Search | 0.5877 | 0.8496 | 1.4405 |
-| 1,600 | Slice | 0.0646 | 0.1379 | 0.1938 |
-| 1,600 | Graph | 0.0305 | 0.0660 | 0.1493 |
-| 10,000 | Search | 4.0793 | 6.8273 | 14.8079 |
-| 10,000 | Slice | 0.1065 | 0.2376 | 0.5201 |
-| 10,000 | Graph | 0.0442 | 0.1119 | 0.1804 |
+| 1,600 | Search | 0.6055 | 0.8719 | 0.9992 |
+| 1,600 | Slice | 0.0836 | 0.1819 | 0.2959 |
+| 1,600 | Graph | 0.0327 | 0.0849 | 0.1392 |
+| 10,000 | Search | 4.4933 | 7.4734 | 9.3977 |
+| 10,000 | Slice | 0.1917 | 0.4395 | 0.8702 |
+| 10,000 | Graph | 0.0587 | 0.1430 | 0.2509 |
 
-Each normal single-file edit changed one indexed file. Refresh still reads and hashes the entire eligible tree. The first request after a two-second interval can absorb that scan. The percentiles do not capture all such stalls. The 1,600-file timed loop finished before the first interval.
+Each normal single-file edit changed one indexed file. Both incremental probes used a 1 ms interval, waited 3 ms after a same-size rename and hashed just one file. Refresh still enumerates every eligible path. Startup, periodic integrity checks and strict mode read the entire tree. The first request after a two-second interval can absorb that scan. The percentiles do not capture all such stalls. The 1,600-file timed loop finished before the first interval.
 
 ## Accuracy and source volume
 
@@ -45,17 +45,30 @@ For each run the first 100 payroll probes retrieved the requested symbol and all
 
 Naive full-file retrieval used an estimated 132,600 and 414,375 source tokens. Forced slices used 45,200 and 141,250, a **65.91% reduction** on each workload. The estimate rounds bytes divided by 3.7 upward per fragment. It excludes tool descriptions, metadata, model messages and client overhead. The duplicate probe is separate from the timed workload.
 
+## Matched read comparison
+
+With RTK OSS 1.4.0 on PATH run `python3 bench/compare.py` from php/. This harness generates ten fresh synthetic modules, sets a temporary home and compares 30 known-target read operations. RTK runs externally in the harness only. All 30 expected source markers were present in each representation. [Raw results](php/bench/results/read.json)
+
+| Representation | Estimated tokens |
+|---|---:|
+| Direct file bytes | 6,630 |
+| RTK read stdout | 6,630 |
+| Dogflooded source only | 2,260 |
+| Dogflooded MCP text including metadata | 4,320 |
+
+Including the text payload metadata reduces the observed savings to **34.84%**. This compares RTK's default file reader only. Shell output, Git, model reasoning, discovery, protocol framing and tool schema overhead are outside this comparison.
+
 ## Agent comparison and integration status
 
 | Configuration | Evidence |
 |---|---|
 | A · Filesystem | Deterministic full-file volume only |
-| B · Filesystem + RTK | RTK unavailable |
-| C · Filesystem + RTK + Code Graph | Integrations unavailable |
+| B · Filesystem + RTK | RTK read payload measured above |
+| C · Filesystem + RTK + Code Graph | No existing Code Graph instance or version identified |
 | D · Filesystem + RTK + Dogflooded | Standalone Engine retrieval measured only |
 
-No matched agent runs, billed tokens, inference costs, session compaction counts or end-to-end accuracy were measured. Keep Code Graph. A replacement decision requires repeating identical tasks with the same model, reasoning effort, budget, clean contexts and blinded correctness checks across available configurations.
+A synthetic Codex CLI baseline ended before inference with HTTP 401 during authentication. No matched agent runs, billed tokens, inference costs, session compaction counts or end-to-end accuracy were measured. Keep Code Graph. A replacement decision requires repeating identical tasks with the same model, reasoning effort, budget, clean contexts and blinded correctness checks across available configurations.
 
-The Codex CLI 0.172.0-alpha.2 accepted the README TOML under an isolated CODEX_HOME. JSON examples passed syntax checks. OpenCode, Cursor and Claude Code were unavailable for live checks. No global configurations were changed. The actual stdio handshake and all nine tools were exercised through tests/protocol.py. Linux syscall tracing of this harness observed no network calls. Clean production and development installs used an offline Composer cache. tests/checkout.py switched branches in a real disposable Git repository, verified expected declarations and checked for source changes or executed bootstrap traps.
+Isolated local checks used the actual server with a disposable PHP directory. Codex app-server 0.172.0-alpha.2 listed all nine tools. Claude Code 2.1.358 and OpenCode 1.19.6 reported connected. Cursor Agent CLI 2026.12.23-045d656 reported ready. This checks local MCP connectivity only. GUI behavior and model-driven tool selection remain untested. No global configurations were changed. The actual stdio handshake and all nine tools were exercised through tests/protocol.py. Linux syscall tracing of this harness observed no network calls. Clean production and development installs used an offline Composer cache. tests/checkout.py switched branches in a real disposable Git repository, verified expected declarations and checked for source changes or executed bootstrap traps.
 
 [GitHub Actions](https://github.com/Sidlegionair/Dogflooded/actions/runs/51535696247) passed on PHP 8.3 and 8.4, including PHPUnit, maximum PHPStan, style, stdio, Git checkout and a small benchmark smoke test.
