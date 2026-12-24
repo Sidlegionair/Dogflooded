@@ -15,6 +15,15 @@ use PhpParser\Node\Stmt;
  */
 final class LaravelResolver
 {
+    /** @var \WeakMap<Expr\CallLike,bool> */
+    private \WeakMap $expanded;
+
+    public function __construct()
+    {
+        $this->expanded = new \WeakMap();
+    }
+
+
     /** @return list<Edge> */
     public function __invoke(Node $node, string $owner, ?string $class, string $path): array
     {
@@ -26,6 +35,13 @@ final class LaravelResolver
         }
         if ($node instanceof Node\Attribute && $class !== null && $this->shortName($node->name) === 'Scope') {
             return [$this->edge($node, 'scope', $owner, '#[Scope]', $class)];
+        }
+        if ($node instanceof Stmt\Return_ && $class !== null && $owner === $class . '::getFacadeAccessor') {
+            $accessor = $this->reference($node->expr) ?? $this->literal($node->expr, 'container:');
+            return [$this->edge($node, 'facade_accessor', $accessor, 'getFacadeAccessor', $class)];
+        }
+        if ($node instanceof Stmt\Return_ && str_ends_with($owner, 'Request::rules')) {
+            return $this->rules($node->expr);
         }
         if ($node instanceof Stmt\Return_ && preg_match('~(?:^|/)config/([^/]+)\.php$~', $path, $match)) {
             return $this->configuration($node->expr, $match[1], $owner);
@@ -49,6 +65,12 @@ final class LaravelResolver
         $static = $node instanceof Expr\StaticCall && $node->class instanceof Node\Name ? $node->class : null;
         $facade = $static === null ? '' : $this->facade($static);
         $edges = [];
+        if ($node instanceof Expr\MethodCall && in_array($method, ['only','except'], true)) {
+            return $this->resources($node);
+        }
+        if ($method === 'alias' && $node instanceof Expr\MethodCall && $this->variableReceiver($node, 'middleware')) {
+            return $this->aliases($this->arg($node, 0, 'aliases'));
+        }
         if ($facade !== '') {
             $edges[] = $this->edge($node, 'facade', $this->resolved($static), 'facade call');
         }
@@ -57,7 +79,10 @@ final class LaravelResolver
             $action = $this->arg($node, $method === 'match' ? 2 : 1, 'action');
             $edges[] = $this->edge($node, 'route', $this->action($action, '__invoke'), 'Route::' . $method);
         } elseif ($facade === 'Route' && in_array($method, ['resource', 'apiresource', 'controller'], true)) {
-            $controller = $this->arg($node, $method === 'controller' ? 0 : 1, 'controller');
+            if ($method !== 'controller') {
+                return array_merge($edges, $this->resources($node));
+            }
+            $controller = $this->arg($node, 0, 'controller');
             $edges[] = $this->edge($node, 'route', $this->reference($controller), 'Route::' . $method);
         } elseif ($method === 'addglobalscope' && $static !== null) {
             $scope = $this->reference($this->arg($node, 0, 'scope'));
@@ -101,8 +126,18 @@ final class LaravelResolver
             $target = $job === null ? null : $job . '::handle';
             $edges[] = $this->edge($node, 'dispatch', $target, 'possible job dispatch');
         } elseif (in_array($method, ['bind', 'singleton', 'scoped', 'instance'], true) && $this->container($node)) {
-            $contract = $this->reference($this->arg($node, 0, 'abstract'));
-            $implementation = $this->reference($this->arg($node, 1, 'concrete'));
+            $abstract = $this->arg($node, 0, 'abstract');
+            $contract = $this->reference($abstract) ?? $this->literal($abstract, 'container:');
+            $factory = $this->arg($node, 1, $method === 'instance' ? 'instance' : 'concrete');
+            if ($factory instanceof Expr\ArrowFunction) {
+                $factory = $factory->expr;
+            } elseif (
+                $factory instanceof Expr\Closure && count($factory->stmts) === 1
+                && $factory->stmts[0] instanceof Stmt\Return_
+            ) {
+                $factory = $factory->stmts[0]->expr;
+            }
+            $implementation = $this->reference($factory);
             $target = $contract === null ? null : $implementation;
             $edges[] = $this->edge($node, 'bind', $target, 'container ' . $method, $contract);
         } elseif ($method === 'give' && $node instanceof Expr\MethodCall) {
@@ -228,6 +263,9 @@ final class LaravelResolver
         $edges = [];
         foreach ($node->props as $prop) {
             $name = $prop->name->toString();
+            if (in_array($name, ['routeMiddleware', 'middlewareAliases', 'middlewareGroups'], true)) {
+                array_push($edges, ...$this->aliases($prop->default));
+            }
             if ($name === 'model') {
                 $edges[] = $this->edge($prop, 'factory', $this->reference($prop->default), 'factory model', $class);
             }
@@ -274,6 +312,114 @@ final class LaravelResolver
                     $edges[] = $this->edge($item, 'config_file', $owner, 'config key', 'config:' . $key);
                     foreach ($this->configuration($item->value, $key, $owner) as $edge) {
                         $edges[] = $edge;
+                    }
+                }
+            }
+        }
+        return $edges;
+    }
+
+    /** @return list<Edge> */
+    private function resources(Expr\MethodCall|Expr\StaticCall $node): array
+    {
+        if (isset($this->expanded[$node])) {
+            return [];
+        }
+        $filters = [];
+        $call = $node;
+        while ($call instanceof Expr\MethodCall && $call->name instanceof Node\Identifier) {
+            $op = $call->name->toLowerString();
+            if (!in_array($op, ['only', 'except'], true)) {
+                return [];
+            }
+            $filters[$op] ??= $this->arg($call, 0, 'methods');
+            $call = $call->var;
+        }
+        if (
+            !$call instanceof Expr\StaticCall || !$call->class instanceof Node\Name
+            || $this->facade($call->class) !== 'Route' || !$call->name instanceof Node\Identifier
+            || !in_array($call->name->toLowerString(), ['resource','apiresource'], true)
+        ) {
+            return [];
+        }
+        for ($current = $node; $current instanceof Expr\MethodCall; $current = $current->var) {
+            $this->expanded[$current] = true;
+        }
+        $this->expanded[$call] = true;
+        $controller = $this->reference($this->arg($call, 1, 'controller'));
+        $methods = ['index','show','store','update','destroy'];
+        if ($call->name->toLowerString() === 'resource') {
+            array_push($methods, 'create', 'edit');
+        }
+        $options = $this->arg($call, 2, 'options');
+        if ($options instanceof Expr\Array_) {
+            foreach ($options->items as $item) {
+                if ($item->key instanceof String_ && in_array($item->key->value, ['only','except'], true)) {
+                    $filters[$item->key->value] ??= $item->value;
+                }
+            }
+        } elseif ($options !== null) {
+            $controller = null;
+        }
+        foreach ($filters as $op => $values) {
+            $names = [];
+            foreach ($this->items($values) as $item) {
+                if (!$item instanceof String_) {
+                    $controller = null;
+                    break;
+                }
+                $names[] = $item->value;
+            }
+            $methods = $op === 'only' ? array_intersect($methods, $names) : array_diff($methods, $names);
+        }
+        if ($controller === null) {
+            return [$this->edge($call, 'route', null, 'dynamic resource registration')];
+        }
+        $result = [];
+        foreach ($methods as $method) {
+            $result[] = $this->edge($call, 'route', $controller . '::' . $method, 'resource action');
+        }
+        return $result;
+    }
+
+    /** @return list<Edge> */
+    private function aliases(?Expr $map): array
+    {
+        if (!$map instanceof Expr\Array_) {
+            return [];
+        }
+        $edges = [];
+        foreach ($map->items as $item) {
+            $alias = $this->literal($item->key, 'middleware:');
+            foreach ($this->items($item->value) as $value) {
+                $target = $this->reference($value) ?? $this->literal($value, 'middleware:');
+                $edges[] = $this->edge($item, 'middleware_alias', $alias === null ? null : $target, 'alias', $alias);
+            }
+        }
+        return $edges;
+    }
+
+    /** @return list<Edge> */
+    private function rules(?Expr $rules): array
+    {
+        if (!$rules instanceof Expr\Array_) {
+            return [];
+        }
+        $edges = [];
+        foreach ($rules->items as $field) {
+            foreach ($this->items($field->value) as $rule) {
+                $target = $this->reference($rule);
+                if ($target !== null) {
+                    $edges[] = $this->edge($field, 'validation_rule', $target, 'form request rule');
+                } elseif ($rule instanceof String_) {
+                    foreach (explode('|', $rule->value) as $spec) {
+                        $name = explode(':', $spec, 2)[0];
+                        if (preg_match('/^[a-z_]{1,48}$/D', $name)) {
+                            $edges[] = $this->edge($rule, 'validation_rule', 'rule:' . $name, 'form request rule');
+                        }
+                        if (in_array($name, ['regex','not_regex'], true)) {
+                            break;
+                        }
                     }
                 }
             }

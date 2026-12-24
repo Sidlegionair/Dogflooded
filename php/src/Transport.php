@@ -21,7 +21,7 @@ final readonly class Transport
 
     public function run(): int
     {
-        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.1.0');
+        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.2.0');
         $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
         foreach (self::tools() as $name => [$description, $properties, $required]) {
             $choice = [];
@@ -114,6 +114,10 @@ final readonly class Transport
         try {
             $result = $this->engine->call($request->name, $request->arguments);
             $json = json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            if (strlen($json) > 2 * 1024 * 1024) {
+                $this->engine->call('code_reset', ['scope' => 'session']);
+                return CallToolResult::error([new TextContent('{"error":"response_too_large","truncated":true}')]);
+            }
             return new CallToolResult([new TextContent($json)], isError: isset($result['error']));
         } catch (Throwable) {
             // Keep paths, parser diagnostics and database errors off the wire.

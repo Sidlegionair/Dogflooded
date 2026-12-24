@@ -12,15 +12,27 @@ use Throwable;
 /** @phpstan-type Hit array{id:string,kind:string,path:string,line:int,endLine:int,signature:string} */
 final class Index
 {
+    /** @var resource */
+    private $lease;
     private PDO $db;
     private Analyzer $parser;
     private int $last = 0;
     private int $changed = 0;
+    private int $verified = 0;
+    private int $hashed = 0;
+    private int $wall = 0;
+    /** @var array<string,string> */
+    private array $stamps = [];
 
     public function __construct(private readonly Repository $repo, private readonly int $refreshMs)
     {
         $this->parser = new Analyzer(new LaravelResolver());
         $path = $repo->database();
+        $lease = fopen(dirname($path), 'r');
+        if (!$lease || !flock($lease, LOCK_SH | LOCK_NB)) {
+            throw new RuntimeException('Cache recovery in progress');
+        }
+        $this->lease = $lease;
         try {
             $this->open($path);
         } catch (PDOException $e) {
@@ -28,6 +40,9 @@ final class Index
                 throw $e;
             }
             unset($this->db);
+            if (!flock($this->lease, LOCK_EX | LOCK_NB)) {
+                throw new RuntimeException('Close other readers before recovering the cache');
+            }
             $suffix = '.bad-' . bin2hex(random_bytes(6));
             foreach (['','-wal','-shm'] as $ext) {
                 if (is_file($path . $ext) && !rename($path . $ext, $path . $ext . $suffix)) {
@@ -35,6 +50,7 @@ final class Index
                 }
             }
             $this->open($repo->database());
+            flock($this->lease, LOCK_SH);
         }
     }
 
@@ -42,7 +58,11 @@ final class Index
     {
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
-        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 4) {
+        $version = (int) $this->rows('PRAGMA user_version')[0]['user_version'];
+        if ($version > 7) {
+            throw new RuntimeException('Cache requires a newer release');
+        }
+        if ($version < 7) {
             $this->db->exec('BEGIN IMMEDIATE;
                 DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
@@ -51,12 +71,13 @@ final class Index
                 CREATE INDEX by_name ON symbols(id);
                 CREATE INDEX by_path ON symbols(path);
                 CREATE INDEX by_kind ON symbols(kind,id);
+                CREATE INDEX by_owner ON symbols(substr(id,1,instr(id,\'::\')-1) COLLATE NOCASE);
                 CREATE TABLE edges(source TEXT COLLATE NOCASE,target TEXT COLLATE NOCASE,type TEXT,
                 confidence TEXT,path TEXT REFERENCES files ON DELETE CASCADE,line INTEGER,evidence TEXT);
                 CREATE INDEX by_source ON edges(source,type);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=4; COMMIT');
+                PRAGMA user_version=7; COMMIT');
         }
     }
 
@@ -86,6 +107,11 @@ final class Index
         if (!$rebuild && $this->last && hrtime(true) - $this->last < $this->refreshMs * 1000000) {
             return;
         }
+        $now = time();
+        $full = $rebuild || $this->refreshMs === 0 || !$this->verified || $now < $this->wall
+            || hrtime(true) - $this->verified >= 60_000_000_000;
+        $stamps = [];
+        $hashed = 0;
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             if ($rebuild) {
@@ -93,19 +119,30 @@ final class Index
             }
             $known = array_column($this->rows('SELECT path,hash FROM files'), 'hash', 'path');
             $changes = 0;
-            foreach ($this->repo->files() as $path) {
+            $dispatch = new Dispatch($this);
+            foreach ($this->repo->inventory() as $path => $stamp) {
+                $old = $known[$path] ?? null;
+                if (!$full && $old !== null && $stamp !== '' && ($this->stamps[$path] ?? null) === $stamp . $old) {
+                    $stamps[$path] = $stamp . $old;
+                    unset($known[$path]);
+                    continue;
+                }
                 try {
                     $code = $this->repo->read($path);
                 } catch (RuntimeException) {
                     continue;
                 }
                 $hash = hash('sha256', $code);
-                $old = $known[$path] ?? null;
+                ++$hashed;
+                if ($stamp !== '') {
+                    $stamps[$path] = $stamp . $hash;
+                }
                 unset($known[$path]);
                 if ($old === $hash) {
                     continue;
                 }
                 ++$changes;
+                $dispatch->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
                 $parsed = $this->parser->parse($path, $code);
                 $this->rows('INSERT INTO files VALUES (?,?,?)', [$path,$hash,count($parsed['errors'])]);
@@ -122,11 +159,22 @@ final class Index
                         ]);
                     }
                 }
+                $dispatch->mark((string) $path);
             }
             foreach (array_keys($known) as $path) {
+                $dispatch->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
             }
+            if ($changes || $known) {
+                $dispatch->rebuild();
+            }
             $this->db->exec('COMMIT');
+            $this->stamps = $stamps;
+            $this->hashed = $hashed;
+            $this->wall = $now;
+            if ($full) {
+                $this->verified = hrtime(true);
+            }
             $this->changed = $changes + count($known);
             $this->last = hrtime(true);
         } catch (Throwable $e) {
@@ -135,12 +183,18 @@ final class Index
         }
     }
 
-    /** @return array<string,int|string> */
+    /** @return array<string,mixed> */
     public function status(): array
     {
-        return $this->rows('SELECT count(*) files,coalesce(sum(errors),0) diagnostics,
+        $health = $this->rows('SELECT count(*) files,coalesce(sum(errors),0) diagnostics,
           (SELECT count(*) FROM edges) edges,(SELECT count(*) FROM symbols) symbols FROM files')[0] + [
-            'lastChanged' => $this->changed,'refreshMs' => $this->refreshMs];
+            'lastHashed' => $this->hashed, 'lastChanged' => $this->changed,'refreshMs' => $this->refreshMs];
+        if ($health['diagnostics']) {
+            $health['affectedFiles'] = $this->rows(
+                'SELECT path,errors FROM files WHERE errors>0 ORDER BY path LIMIT 20'
+            );
+        }
+        return $health;
     }
 
     /** @param array<string,mixed> $args
@@ -159,7 +213,10 @@ final class Index
                 'namespace','query','symbol'=>'id',
                 default=>$key
             };
-            if ($key === 'kind' || $key === 'symbol' || ($exact && $key === 'path')) {
+            if ($key === 'symbol') {
+                $sql .= " AND id=? AND (kind NOT IN ('property','constant','case') OR id COLLATE BINARY=?)";
+                array_push($params, $value, $value);
+            } elseif ($key === 'kind' || ($exact && $key === 'path')) {
                 $sql .= " AND $column=?";
                 $params[] = $value;
             } elseif ($key === 'namespace' || $key === 'path') {
@@ -191,14 +248,14 @@ final class Index
         $code = $this->repo->read($path);
         $expected = ($this->rows('SELECT hash FROM files WHERE path=?', [$path])[0]['hash'] ?? null);
         if (hash('sha256', $code) !== $expected) {
-            $this->last = 0;
+            $this->last = $this->verified = 0;
             return ['error' => 'source_changed_retry'];
         }
         $mode = $args['mode'] ?? 'implementation';
         unset($hit['signature']);
         if (in_array($mode, ['implementation', 'compact', 'dependencies'], true)) {
             $span = $this->rows(
-                'SELECT startByte, endByte FROM symbols WHERE id=? AND path=? AND line=?',
+                'SELECT startByte, endByte FROM symbols WHERE id=? COLLATE BINARY AND path=? AND line=?',
                 [$hit['id'], $path, $hit['line']]
             )[0];
             $start = (int) $span['startByte'];

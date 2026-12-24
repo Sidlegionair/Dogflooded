@@ -42,6 +42,8 @@ final class Analyzer
 
     /** @var array<string,string> */
     private array $aliases = [];
+    /** @var array<string,array<string,int>> */
+    private array $templates = [];
     /** @var (Closure(Node,string,?string,string):list<Edge>)|null */
     private readonly ?Closure $resolver;
 
@@ -59,10 +61,17 @@ final class Analyzer
     /** @return array{symbols:list<Symbol>,errors:list<string>} */
     public function parse(string $path, string $code): array
     {
+        // Limit pathological token density before constructing an AST in the long-lived process.
+        if (
+            strlen($code) > 1024 * 1024 || substr_count($code, ';') > 20000
+            || substr_count($code, '=>') > 20000 || substr_count($code, '(') > 30000
+        ) {
+            return ['symbols' => [], 'errors' => ['Parser resource limit']];
+        }
         $this->path = $path;
         $this->code = $code;
         $this->namespace = '';
-        $this->aliases = $this->imports = $this->symbols = [];
+        $this->templates = $this->aliases = $this->imports = $this->symbols = [];
         $errors = new Collecting();
         try {
             $nodes = $this->parser->parse($code, $errors) ?? [];
@@ -461,8 +470,50 @@ final class Analyzer
             && ($comment = $node->getDocComment()) !== null
         ) {
             $doc = $this->docs->parse(new TokenIterator($this->lexer->tokenize($comment->getText())));
+            $local = [];
+            foreach ($doc->getTags() as $tag) {
+                if ($tag->value instanceof \PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode) {
+                    $local[$tag->value->name] = count($local);
+                    if ($tag->value->bound !== null) {
+                        $this->docType($owner, $node, $tag->value->bound, $tag->name);
+                    }
+                }
+            }
+            if ($class !== null && $node instanceof Stmt\ClassLike) {
+                $this->templates[$class] = $local;
+            }
             foreach ($doc->getTags() as $tag) {
                 $type = $tag->value->type ?? null;
+                if ($type instanceof Type\IdentifierTypeNode) {
+                    if (isset($local[$type->name])) {
+                        continue;
+                    }
+                    $position = $this->templates[$class ?? ''][$type->name] ?? null;
+                    if ($position !== null) {
+                        if ($tag->name === '@return' && $node instanceof Stmt\ClassMethod) {
+                            $slot = '@template:' . $class . ':' . $position;
+                            $this->edge($owner, $node, $slot, 'template_return', 'unresolved', '@return');
+                        }
+                        continue;
+                    }
+                }
+                if (
+                    $type instanceof Type\GenericTypeNode && $node instanceof Stmt\ClassLike
+                    && $type->type instanceof Type\IdentifierTypeNode
+                    && in_array($tag->name, ['@extends','@implements'], true)
+                ) {
+                    $parent = $this->docName($type->type);
+                    foreach ($type->genericTypes as $position => $arg) {
+                        if ($parent === null || !$arg instanceof Type\IdentifierTypeNode || isset($local[$arg->name])) {
+                            continue;
+                        }
+                        $concrete = $this->docName($arg);
+                        if ($concrete !== null) {
+                            $slot = '@template:' . $parent . ':' . $position;
+                            $this->edge($owner, $node, $concrete, 'type_argument', 'inferred', $slot);
+                        }
+                    }
+                }
                 if ($type instanceof Type\TypeNode) {
                     $this->docType($owner, $node, $type, $tag->name);
                 }
@@ -484,19 +535,28 @@ final class Analyzer
         } elseif ($type instanceof Type\NullableTypeNode || $type instanceof Type\ArrayTypeNode) {
             $this->docType($owner, $node, $type->type, $tag);
         } elseif ($type instanceof Type\IdentifierTypeNode) {
-            $parts = explode('\\', $type->name, 2);
-            $alias = $this->aliases[strtolower($parts[0])] ?? null;
-            if ($alias !== null) {
-                $target = $alias . (isset($parts[1]) ? '\\' . $parts[1] : '');
-            } elseif (str_starts_with($type->name, '\\')) {
-                $target = substr($type->name, 1);
-            } elseif (isset($parts[1]) || preg_match('/^[A-Z][A-Za-z0-9_]+$/D', $type->name)) {
-                $target = $this->qualified($type->name);
-            } else {
+            $target = $this->docName($type);
+            if ($target === null) {
                 return;
             }
             $relation = $tag === '@throws' ? 'throws' : 'phpdoc';
             $this->edge($owner, $node, $target, $relation, 'inferred', $tag);
         }
+    }
+
+    private function docName(Type\IdentifierTypeNode $type): ?string
+    {
+            $parts = explode('\\', $type->name, 2);
+            $alias = $this->aliases[strtolower($parts[0])] ?? null;
+        if ($alias !== null) {
+            $target = $alias . (isset($parts[1]) ? '\\' . $parts[1] : '');
+        } elseif (str_starts_with($type->name, '\\')) {
+            $target = substr($type->name, 1);
+        } elseif (isset($parts[1]) || preg_match('/^[A-Z][A-Za-z0-9_]+$/D', $type->name)) {
+            $target = $this->qualified($type->name);
+        } else {
+            return null;
+        }
+        return $target;
     }
 }

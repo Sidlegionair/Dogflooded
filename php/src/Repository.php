@@ -64,6 +64,15 @@ final class Repository
     /** @return iterable<string> */
     public function files(bool $manifests = false): iterable
     {
+        foreach ($this->inventory($manifests) as $path => $stamp) {
+            yield $path;
+        }
+    }
+
+    /** @return iterable<string,string> */
+    public function inventory(bool $manifests = false): iterable
+    {
+        $started = time();
         $pending = [''];
         while (($prefix = array_pop($pending)) !== null) {
             $directory = $this->root . ($prefix === '' ? '' : '/' . rtrim($prefix, '/'));
@@ -89,7 +98,10 @@ final class Repository
                     && ($manifests ? $part === 'composer.json' : str_ends_with(strtolower($part), '.php'))
                     && is_readable($path)
                 ) {
-                    yield $relative;
+                    // A second-resolution ctime cannot disambiguate writes in the scan's own second.
+                    yield $relative => $stat['ctime'] >= $started ? '' : implode(':', [
+                        $stat['dev'], $stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime'], $stat['mode']
+                    ]);
                 }
             }
         }
@@ -136,6 +148,7 @@ final class Repository
             }
             $data = stream_get_contents($handle, self::LIMIT + 1);
             $after = fstat($handle);
+            self::verifyPath($absolute, $stat['dev'], $stat['ino'], $stat['ctime']);
             if (
                 $data === false || strlen($data) > self::LIMIT || strlen($data) !== $stat['size']
                 || $after === false || $after['mtime'] !== $stat['mtime'] || $after['size'] !== $stat['size']
@@ -145,6 +158,18 @@ final class Repository
             return $data;
         } finally {
             fclose($handle);
+        }
+    }
+
+    private static function verifyPath(string $absolute, int $device, int $inode, int $ctime): void
+    {
+        clearstatcache(true);
+        $current = @lstat($absolute);
+        if (
+            $current === false || $current['ino'] !== $inode || $current['dev'] !== $device
+            || $current['nlink'] !== 1 || realpath($absolute) !== $absolute || $current['ctime'] !== $ctime
+        ) {
+            throw new RuntimeException('Source path changed while reading');
         }
     }
 

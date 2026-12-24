@@ -116,4 +116,33 @@ final class LaravelTest extends TestCase
         self::assertSame('Payroll', $edges['tests'][0]['target']);
         self::assertSame($edges['test_case'][0]['target'], $edges['tests'][0]['source']);
     }
+
+    public function testResourcesAliasesAndBindings(): void
+    {
+        $edges = $this->edges(<<<'CODE'
+        use Illuminate\Support\Facades\Route;
+        Route::resource('pay', PayController::class)->only(['edit','show'])->middleware('pay');
+        Route::apiResource('tax', TaxController::class)->except('destroy');
+        Route::resource('dyn', OtherController::class)->only($methods);
+        $middleware->alias(['pay' => CheckPay::class]);
+        $app->singleton('pay.engine', fn () => new Engine());
+        class Pay extends Facade {
+            protected static function getFacadeAccessor() { return 'pay.engine'; }
+        }
+        class PayRequest {
+            public function rules() { return ['rate' => ['required|min:4', new Positive()]]; }
+        }
+        CODE);
+        self::assertSame([
+            'PayController::show','PayController::edit','TaxController::index','TaxController::show',
+            'TaxController::store','TaxController::update','?'
+        ], array_column($edges['route'], 'target'));
+        self::assertSame('unresolved', $edges['route'][6]['confidence']);
+        self::assertSame('middleware:pay', $edges['middleware_alias'][0]['source']);
+        self::assertSame('CheckPay', $edges['middleware_alias'][0]['target']);
+        self::assertSame('container:pay.engine', $edges['facade_accessor'][0]['target']);
+        self::assertSame('container:pay.engine', $edges['bind'][0]['source']);
+        self::assertSame('Engine', $edges['bind'][0]['target']);
+        self::assertSame(['rule:required','rule:min','Positive'], array_column($edges['validation_rule'], 'target'));
+    }
 }
