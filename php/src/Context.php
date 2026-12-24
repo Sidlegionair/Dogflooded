@@ -84,11 +84,7 @@ final readonly class Context
      */
     private function matches(string $task, array $entries, bool &$limited): array
     {
-        preg_match_all('/[a-zA-Z_][a-zA-Z0-9_]{2,}/', $task, $matches);
-        $stop = [
-            'the', 'for', 'with', 'and', 'that', 'how', 'from', 'this', 'what', 'where', 'into',
-            'explain', 'change', 'find', 'update', 'fix', 'add', 'code', 'class', 'function', 'method',
-        ];
+        $stop = [];
         $prefixes = [];
         foreach ($entries as $entry) {
             $segments = explode('\\', strtolower($entry));
@@ -98,31 +94,25 @@ final readonly class Context
             }
             array_push($stop, ...$segments, ...explode('::', $last));
         }
-        $words = array_diff(array_unique(array_map('strtolower', $matches[0])), $stop);
+        $words = array_diff(TaskTerms::words($task), $stop);
         if (!$words) {
             return [];
         }
-        $limited = count($words) > 10;
-        $terms = [];
-        $params = [];
-        foreach (array_slice($words, 0, 10) as $word) {
-            // Prefer a complete symbol or method name over matches in a namespace or a comment.
-            $terms[] = "(CASE WHEN id=? OR substr(lower(id), -length(?))=? THEN 12
-                WHEN instr(lower(id),?) THEN 5 WHEN instr(lower(signature),?) THEN 1 ELSE 0 END)";
-            array_push($params, $word, '::' . $word, '::' . $word, $word, $word);
-        }
-        $score = implode(' + ', $terms);
+        $limited = count($words) > 24;
+        $params = array_slice($words, 0, 24);
+        $marks = implode(',', array_fill(0, count($params), '?'));
         // Keep lexical expansion local to explicit seed namespaces. Graph edges can cross modules.
         $where = '';
         if ($prefixes) {
             $prefixes = array_unique($prefixes);
             $conditions = array_fill(0, count($prefixes), 'instr(lower(id),?)=1');
             $where = '(' . implode(' OR ', $conditions) . ') AND ';
-            array_push($params, ...$prefixes);
+            $params = array_merge(array_values($prefixes), $params);
         }
         $rows = $this->index->rows(
-            "SELECT id,path,($score) AS score FROM symbols
-            WHERE {$where}score>0 ORDER BY score DESC, length(id), id, path, line LIMIT 13",
+            "SELECT id,path,sum(weight) AS score FROM terms JOIN symbols USING(sid)
+            WHERE {$where}term IN ($marks)
+            GROUP BY sid ORDER BY score DESC, length(id), id, path, line LIMIT 13",
             $params
         );
         $limited = $limited || count($rows) > 12;

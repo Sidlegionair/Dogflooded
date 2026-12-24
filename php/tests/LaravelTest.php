@@ -145,4 +145,119 @@ final class LaravelTest extends TestCase
         self::assertSame('Engine', $edges['bind'][0]['target']);
         self::assertSame(['rule:required','rule:min','Positive'], array_column($edges['validation_rule'], 'target'));
     }
+
+    public function testConditionalFactoriesAliasesAndResolution(): void
+    {
+        $edges = $this->edges(<<<'CODE'
+        namespace Corp;
+        use Illuminate\Support\Facades\App;
+        $app->singleton(Engine::class, function ($app) {
+            $ignored = function () { return new Wrong(); };
+            if (feature()) { return new Pilot(); }
+            return match ($choice) {
+                'remote' => $app->make(Remote::class),
+                'basic' => new Basic(),
+                default => $dynamic,
+            };
+        });
+        App::bindIf(concrete: fn() => $switch ? new A() : new B(), abstract: Rate::class);
+        $app->alias(alias: 'pay.engine', abstract: Engine::class);
+        $app->makeWith(parameters: [], abstract: 'pay.engine');
+        app()->make(Engine::class);
+        resolve($dynamic);
+        app(Rate::class);
+        CODE);
+        self::assertSame(
+            ['Corp\Pilot','Corp\Remote','Corp\Basic','?','Corp\A','Corp\B'],
+            array_column($edges['bind'], 'target')
+        );
+        $confidence = array_values(array_unique(array_column($edges['bind'], 'confidence')));
+        self::assertSame(['inferred','unresolved'], $confidence);
+        self::assertSame('container:pay.engine', $edges['alias'][0]['source']);
+        self::assertSame('Corp\Engine', $edges['alias'][0]['target']);
+        $targets = array_column($edges['resolve'], 'target');
+        foreach (['container:pay.engine', 'Corp\Rate', 'Corp\Engine', 'Corp\Remote', '?'] as $name) {
+            self::assertContains($name, $targets);
+        }
+    }
+
+    public function testConfigBackedBindingsAndTags(): void
+    {
+        $edges = $this->edges(<<<'CODE'
+        namespace Corp;
+        $app->bind(Engine::class, config('pay.engine', Basic::class));
+        $app->when([Controller::class, Export::class])->needs(Rate::class)->giveConfig('pay.rate');
+        $app->tag([Pilot::class, Standard::class], 'policies');
+        $app->tagged('policies');
+        $app->when(Policy::class)->needs(Rule::class)->giveTagged('policies');
+        $app->when(Other::class)->needs(Rate::class)->give(fn () => flag() ? new Low() : new High());
+        $app->when(Unknown::class)->needs(Rate::class)->give(fn () => new $dynamic());
+        class HttpKernel {
+            protected $middlewareGroups = ['web' => ['auth:web', 'throttle:10,1']];
+        }
+        CODE);
+        self::assertSame(['config:pay.engine', 'Corp\Basic'], array_column($edges['bind'], 'target'));
+        self::assertSame(
+            ['config:pay.rate','config:pay.rate','tag:policies','Corp\Low','Corp\High','?'],
+            array_column($edges['contextual_bind'], 'target')
+        );
+        self::assertSame('Corp\Export', $edges['contextual_bind'][1]['source']);
+        self::assertSame('when/needs/give Corp\Rate', $edges['contextual_bind'][1]['evidence']);
+        self::assertSame('tag:policies', $edges['tagged'][0]['target']);
+        self::assertSame(['Corp\Pilot','Corp\Standard'], array_column($edges['tag'], 'target'));
+        self::assertSame(['middleware:auth','middleware:throttle'], array_column($edges['middleware_alias'], 'target'));
+        $config = $this->edges(<<<'CODE'
+        namespace Corp;
+        return [
+            'engine' => isPilot() ? Pilot::class : $dynamic,
+            'rate' => 'Corp\\Rate',
+            'unrelated' => 'not-a-service',
+        ];
+        CODE, 'config/pay.php');
+        self::assertSame(['Corp\Pilot', '?', 'Corp\Rate'], array_column($config['config_class'], 'target'));
+        self::assertSame('config:pay.engine', $config['config_class'][0]['source']);
+    }
+
+    public function testChainedServiceCallsAndSensitiveLiterals(): void
+    {
+        $edges = $this->edges(<<<'CODE'
+        namespace Corp;
+        use Illuminate\Support\Facades\App;
+        app(Engine::class)->run();
+        resolve('engine')->run();
+        $app->make(Engine::class)?->stop();
+        App::makeWith(Engine::class, [1])->apply();
+        app()->make(config('pay.engine'))->fetch();
+        app($unknown)->run();
+        resolve(Engine::class)->$dynamic();
+        $app->bind('sk-abcdefghijklmnopqrst', Engine::class);
+        $app->make('secret:fake');
+        $app->alias(Engine::class, 'github_pat_abcdefghijklmn');
+        CODE);
+        self::assertSame([
+            'Corp\Engine::run', 'container:engine::run', 'Corp\Engine::stop',
+            'Corp\Engine::apply', 'config:pay.engine::fetch', '?', '?',
+        ], array_column($edges['service_call'], 'target'));
+        self::assertSame('unresolved', $edges['service_call'][5]['confidence']);
+        self::assertSame('unresolved', $edges['bind'][0]['confidence']);
+        self::assertSame('unresolved', $edges['alias'][0]['confidence']);
+        foreach (['abcdefghijkl', 'secret:fake'] as $sensitive) {
+            self::assertStringNotContainsString($sensitive, serialize($edges));
+        }
+    }
+
+    public function testProvidersValidationAndFactoryFallthrough(): void
+    {
+        $edges = $this->edges(<<<'CODE'
+        $app->register(provider: PayrollProvider::class);
+        $app->bind(Rate::class, function () { if ($pilot) return new SpecialRate(); });
+        Validator::make(rules: ['cost' => ['required', new Cap()]], data: []);
+        $request->validate(['hours' => 'min:5']);
+        CODE);
+        self::assertSame('PayrollProvider', $edges['provider'][0]['target']);
+        self::assertSame(['SpecialRate', '?'], array_column($edges['bind'], 'target'));
+        self::assertSame(['rule:required','Cap','rule:min'], array_column($edges['validation_rule'], 'target'));
+        $bootstrap = $this->edges('return [PayrollProvider::class, $dynamic];', 'bootstrap/providers.php');
+        self::assertSame(['PayrollProvider', '?'], array_column($bootstrap['provider'], 'target'));
+    }
 }

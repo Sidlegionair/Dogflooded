@@ -4,7 +4,9 @@ A local, read-only MCP server for agents working in PHP and Laravel monoliths. S
 
 **Experimental preview on [php-native](https://github.com/Sidlegionair/Dogflooded/tree/php-native).** Keep Code Graph and RTK enabled. No agent-level replacement comparison has been completed.
 
-On a synthetic 10,000-file fixture, warm search took 7.47 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated **56.26%** against both direct file reads and RTK’s default reader. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
+Use `code_context` with Dutch or English tasks, for example “Waar berekenen we de onkostenvergoeding?” Add `entryPoints` to focus on one module. Follow `resolved_call` edges in `code_graph` to inspect possible Laravel implementations behind facades, container aliases and configuration. Runtime choices remain uncertain.
+
+On a synthetic 10,000-file fixture, warm search took 5.70 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated **56.26%** against both direct file reads and RTK’s default reader. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
 
 [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 

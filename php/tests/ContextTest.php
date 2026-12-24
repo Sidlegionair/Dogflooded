@@ -27,6 +27,10 @@ final class ContextTest extends TestCase
             public function calculate(Rate $rate): int { return $rate->get() * 60; }
         }
         }
+        namespace Finance {
+            class Invoice { function calculateTax() {} }
+            class Verlof { function berekenSaldo() {} }
+        }
         namespace A {
             class Pay { function calculate() { Policy::rate(); } }
             class Policy { static function rate() {} }
@@ -49,6 +53,20 @@ final class ContextTest extends TestCase
         unlink($this->root . '/Payroll.php');
         unlink($this->root . '/CalculationTest.php');
         rmdir($this->root);
+    }
+
+    public function testCrossLanguageRanking(): void
+    {
+        $cases = [
+            'Hoe bereken ik de btw voor een factuur?' => 'Finance\Invoice::calculateTax',
+            'calculate leave balance' => 'Finance\Verlof::berekenSaldo',
+            'verlofsaldo' => 'Finance\Verlof::berekenSaldo',
+        ];
+        foreach ($cases as $task => $expected) {
+            $items = $this->context->build(['task' => $task])['items'];
+            self::assertIsArray($items);
+            self::assertSame($expected, array_column($items, 'id')[0] ?? null, $task);
+        }
     }
 
     public function testTaskAndGraphRanking(): void

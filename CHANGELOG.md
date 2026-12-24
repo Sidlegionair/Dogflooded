@@ -37,3 +37,9 @@ Added two reproducible synthetic runs, an isolated Git checkout test, offline in
 - Changed default MCP metadata on code_slice and code_context. Set verbose to true for v1 output. Source representation is unchanged.
 - Added knownRef for explicitly retained content in the current session. An empty dependency list disables discovery.
 - Added a byte-equivalence check on 30 synthetic reads. Estimated text payload fell from 4,320 to 2,900 tokens.
+
+## 0.4.0 evaluation
+
+- Added local Dutch and English task ranking and a paired retrieval regression check. Schema 8 rebuilds older indexes on first use.
+- Added incremental service call candidates across aliases, facades, contextual bindings, conditional factories and config references. Added nested controller groups and inherited middleware.
+- The MCP input contract is unchanged. See BENCHMARKS.md for the extra indexing cost.

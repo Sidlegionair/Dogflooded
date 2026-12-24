@@ -33,3 +33,4 @@ jobs:
       - run: python3 tests/protocol.py
       - run: python3 tests/checkout.py
       - run: php bench/run.php 2 2
+      - run: php bench/dutch.php | diff -u bench/results/dutch.json -

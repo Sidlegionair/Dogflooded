@@ -78,3 +78,16 @@ A synthetic Codex CLI baseline ended before inference with HTTP 401 during authe
 Isolated local checks used the actual server with a disposable PHP directory. Codex app-server 0.172.0-alpha.2 listed all nine tools. Claude Code 2.1.358 and OpenCode 1.19.6 reported connected. Cursor Agent CLI 2026.12.23-045d656 reported ready. This checks local MCP connectivity only. GUI behavior and model-driven tool selection remain untested. No global configurations were changed. The actual stdio handshake and all nine tools were exercised through tests/protocol.py. Linux syscall tracing of this harness observed no network calls. Clean production and development installs used an offline Composer cache. tests/checkout.py switched branches in a real disposable Git repository, verified expected declarations and checked for source changes or executed bootstrap traps.
 
 [GitHub Actions](https://github.com/Sidlegionair/Dogflooded/actions/runs/51535696247) passed on PHP 8.3 and 8.4, including PHPUnit, maximum PHPStan, style, stdio, Git checkout and a small benchmark smoke test.
+
+## 0.4.0 bilingual ranking and indexing
+
+Run `php bench/dutch.php` in php/ to reproduce the [current rankings](php/bench/results/dutch.json). The [baseline](php/bench/results/dutch-before.json) used the same harness against e32e93d. Each language used 15 paired tasks on one synthetic payroll module without entry points. Success requires the exact expected method ID. MRR averages reciprocal rank with misses scored zero.
+
+| Language | First before → after | Top three before → after | MRR before → after |
+|---|---|---|---|
+| Dutch | 0 → 12 | 0 → 15 | 0.022 → 0.900 |
+| English | 5 → 12 | 8 → 15 | 0.438 → 0.900 |
+
+These prompts informed vocabulary tuning. This regression set cannot establish performance on unseen repositories or agent task accuracy. The service dispatch tests check specific expected alternatives and invalidation. Production precision and recall remain unmeasured.
+
+The [new 625-module run](php/bench/results/dispatch-625.json) used `php bench/run.php 625 1`. Compared with the earlier 625-module snapshot above, cold indexing increased from 4.11 to 7.39 seconds, index size from 33.69 to 50.88 MB and one-file refresh from 103 to 135 ms. The refresh hashed one file. Warm p95 was 5.70 ms for symbol search and 0.117 ms for graph traversal. All 100 seeded payroll probes passed for context, related tests and routes. These are individual runs on synthetic data. They do not isolate the cost of each change.

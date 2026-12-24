@@ -1,0 +1,354 @@
+{
+    "workload": "One synthetic module, no entry points, 8000 estimated tokens per query",
+    "scoring": "Exact method IDs, zero reciprocal rank for misses. Source hits include whole classes.",
+    "summary": {
+        "nl": {
+            "queries": 15,
+            "top1": 12,
+            "top3": 15,
+            "mrr": 0.9,
+            "sourceInTop3": 15,
+            "empty": 0
+        },
+        "en": {
+            "queries": 15,
+            "top1": 12,
+            "top3": 15,
+            "mrr": 0.9,
+            "sourceInTop3": 15,
+            "empty": 0
+        }
+    },
+    "cases": {
+        "Enterprise\\M001\\Payroll::calculate": {
+            "nl": {
+                "prompt": "Hoe berekenen we het loon inclusief de onkostenvergoeding?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::calculate",
+                    "Enterprise\\M001\\Payroll::$expenses",
+                    "Enterprise\\M001\\Payroll::close"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "How do we calculate pay including expense reimbursement?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::calculate",
+                    "Enterprise\\M001\\Payroll::$expenses",
+                    "Enterprise\\M001\\Reimbursement"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Payroll::gross": {
+            "nl": {
+                "prompt": "Waar wordt het brutoloon afgerond op hele centen?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::gross",
+                    "Enterprise\\M001\\Payroll::calculate",
+                    "Enterprise\\M001\\PayrollClosed"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Where is gross pay rounded to whole cents?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::gross",
+                    "Enterprise\\M001\\Payroll::calculate",
+                    "Enterprise\\M001\\Policy::rate"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Payroll::close": {
+            "nl": {
+                "prompt": "Welke stap rondt de loonverwerking af en meldt dat aan andere onderdelen?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::close",
+                    "Enterprise\\M001\\PayrollController::close",
+                    "Enterprise\\M001\\PayrollClosed"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Which step closes payroll and notifies other components?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Payroll::close",
+                    "Enterprise\\M001\\PayrollController::close",
+                    "Enterprise\\M001\\PayrollClosed"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Policy::rate": {
+            "nl": {
+                "prompt": "Welk uurtarief geldt voor een klant op een bepaalde datum?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\ExternalHr::minutesFor",
+                    "Enterprise\\M001\\Payroll::calculate"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Which hourly rate applies to a customer on a given date?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\HoursSource",
+                    "Enterprise\\M001\\LocalHours"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Policy::standard": {
+            "nl": {
+                "prompt": "Vanaf welke ingangsdatum gebruiken we het nieuwe standaardtarief?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\Policy::standard",
+                    "Enterprise\\M001\\Payroll::calculate"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "From which effective date do we use the new standard rate?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\Policy::standard",
+                    "Enterprise\\M001\\Payroll::calculate"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Policy::override": {
+            "nl": {
+                "prompt": "Waar staat het afwijkende tarief voor de proefklant?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\Policy::override",
+                    "Enterprise\\M001\\ExternalHr::minutesFor"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Where is the special rate for the pilot customer defined?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Policy::rate",
+                    "Enterprise\\M001\\Policy::override",
+                    "Enterprise\\M001\\ExternalHr::minutesFor"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Reimbursement::approved": {
+            "nl": {
+                "prompt": "Waarom vergoeden we nooit meer dan het bedrag op de bon?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::receipt",
+                    "Enterprise\\M001\\Reimbursement::approved",
+                    "Enterprise\\M001\\Payroll::$expenses"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Why do we never reimburse more than the receipt amount?",
+                "rank": 2,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::receipt",
+                    "Enterprise\\M001\\Reimbursement::approved",
+                    "Enterprise\\M001\\Payroll::$expenses"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Reimbursement::limitFor": {
+            "nl": {
+                "prompt": "Waar wordt de maximale vergoeding per klant bepaald?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::limitFor",
+                    "Enterprise\\M001\\Reimbursement::approved",
+                    "Enterprise\\M001\\Payroll::$expenses"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Where is the maximum reimbursement per customer determined?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::limitFor",
+                    "Enterprise\\M001\\Reimbursement::approved",
+                    "Enterprise\\M001\\Payroll::$expenses"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Reimbursement::receipt": {
+            "nl": {
+                "prompt": "Waar worden negatieve declaratiebedragen afgewezen?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::receipt",
+                    "Enterprise\\M001\\Payroll::$expenses",
+                    "Enterprise\\M001\\PayrollClosed::$amount"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Where are negative expense claims rejected?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Reimbursement::receipt",
+                    "Enterprise\\M001\\Payroll::$expenses",
+                    "Enterprise\\M001\\Reimbursement::approved"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\ExternalHr::minutesFor": {
+            "nl": {
+                "prompt": "Hoe halen we gewerkte minuten op uit het externe personeelsysteem?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\ExternalHr::minutesFor",
+                    "Enterprise\\M001\\ExternalHr::$http",
+                    "Enterprise\\M001\\ExternalHr::__construct"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "How do we fetch minutes worked from the external HR system?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\ExternalHr::minutesFor",
+                    "Enterprise\\M001\\ExternalHr::$http",
+                    "Enterprise\\M001\\ExternalHr::__construct"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\SendStatement::handle": {
+            "nl": {
+                "prompt": "Wie zet na de salarisverwerking de loonstrook in de wachtrij?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\SendStatement::handle",
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\PublishStatement::handle"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Who queues the payslip after payroll processing?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\SendStatement::handle",
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\PublishStatement::handle"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\PublishStatement::handle": {
+            "nl": {
+                "prompt": "Welke achtergrondtaak slaat een nieuwe loonstrook op?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PublishStatement::handle",
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\SendStatement::handle"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Which background job saves a new payslip?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PublishStatement::handle",
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\SendStatement::handle"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\Employee::statements": {
+            "nl": {
+                "prompt": "Hoe vind ik alle loonstroken van een medewerker?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\Statement::employee",
+                    "Enterprise\\M001\\PublishStatement"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "How do I find all pay statements for an employee?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\Employee::statements",
+                    "Enterprise\\M001\\Statement::employee",
+                    "Enterprise\\M001\\PublishStatement"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\PayrollServiceProvider::register": {
+            "nl": {
+                "prompt": "Waar kiest de container een urenbron voor de loonadministratie?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PayrollServiceProvider::register",
+                    "Enterprise\\M001\\HoursSource",
+                    "Enterprise\\M001\\Payroll::$hours"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Where does the container select an hours source for payroll?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PayrollServiceProvider::register",
+                    "Enterprise\\M001\\HoursSource",
+                    "Enterprise\\M001\\Payroll::$hours"
+                ],
+                "sourceInFirstThree": true
+            }
+        },
+        "Enterprise\\M001\\PayrollController::close": {
+            "nl": {
+                "prompt": "Welk HTTP-eindpunt sluit de salarisperiode af?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PayrollController::close",
+                    "Enterprise\\M001\\Payroll::close",
+                    "Enterprise\\M001\\ExternalHr::$http"
+                ],
+                "sourceInFirstThree": true
+            },
+            "en": {
+                "prompt": "Which HTTP endpoint closes the pay period?",
+                "rank": 1,
+                "firstThree": [
+                    "Enterprise\\M001\\PayrollController::close",
+                    "Enterprise\\M001\\Payroll::close",
+                    "Enterprise\\M001\\ExternalHr::$http"
+                ],
+                "sourceInFirstThree": true
+            }
+        }
+    }
+}

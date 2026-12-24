@@ -59,15 +59,20 @@ final class Index
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
         $version = (int) $this->rows('PRAGMA user_version')[0]['user_version'];
-        if ($version > 7) {
+        if ($version > 8) {
             throw new RuntimeException('Cache requires a newer release');
         }
-        if ($version < 7) {
+        if ($version < 8) {
             $this->db->exec('BEGIN IMMEDIATE;
-                DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS files;
+                DROP TABLE IF EXISTS terms; DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols;
+                DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
-                CREATE TABLE symbols(id TEXT COLLATE NOCASE, kind TEXT, path TEXT REFERENCES files ON DELETE CASCADE,
-                line INTEGER, endLine INTEGER, signature TEXT, startByte INTEGER, endByte INTEGER);
+                CREATE TABLE symbols(sid INTEGER PRIMARY KEY, id TEXT COLLATE NOCASE, kind TEXT, path TEXT
+                REFERENCES files ON DELETE CASCADE, line INTEGER, endLine INTEGER, signature TEXT,
+                startByte INTEGER, endByte INTEGER);
+                CREATE TABLE terms(sid INTEGER REFERENCES symbols ON DELETE CASCADE,
+                term TEXT, weight INTEGER, PRIMARY KEY(sid,term)) WITHOUT ROWID;
+                CREATE INDEX by_term ON terms(term,sid,weight);
                 CREATE INDEX by_name ON symbols(id);
                 CREATE INDEX by_path ON symbols(path);
                 CREATE INDEX by_kind ON symbols(kind,id);
@@ -75,9 +80,12 @@ final class Index
                 CREATE TABLE edges(source TEXT COLLATE NOCASE,target TEXT COLLATE NOCASE,type TEXT,
                 confidence TEXT,path TEXT REFERENCES files ON DELETE CASCADE,line INTEGER,evidence TEXT);
                 CREATE INDEX by_source ON edges(source,type);
+                CREATE INDEX by_receiver ON edges(substr(target,1,instr(target,\'::\')-1) COLLATE NOCASE)
+                    WHERE type IN (\'calls\',\'service_call\');
+                CREATE INDEX by_edge_type ON edges(type,source);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=7; COMMIT');
+                PRAGMA user_version=8; COMMIT');
         }
     }
 
@@ -120,6 +128,7 @@ final class Index
             $known = array_column($this->rows('SELECT path,hash FROM files'), 'hash', 'path');
             $changes = 0;
             $dispatch = new Dispatch($this);
+            $services = new ServiceDispatch($this);
             foreach ($this->repo->inventory() as $path => $stamp) {
                 $old = $known[$path] ?? null;
                 if (!$full && $old !== null && $stamp !== '' && ($this->stamps[$path] ?? null) === $stamp . $old) {
@@ -143,14 +152,41 @@ final class Index
                 }
                 ++$changes;
                 $dispatch->mark((string) $path);
+                $services->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
                 $parsed = $this->parser->parse($path, $code);
                 $this->rows('INSERT INTO files VALUES (?,?,?)', [$path,$hash,count($parsed['errors'])]);
+                $jobs = [];
                 foreach ($parsed['symbols'] as $s) {
-                    $this->rows('INSERT INTO symbols VALUES (?,?,?,?,?,?,?,?)', [
+                    if ($s['kind'] === 'class') {
+                        foreach ($s['edges'] as $edge) {
+                            if (
+                                $edge['type'] === 'implements'
+                                && $edge['target'] === 'Illuminate\Contracts\Queue\ShouldQueue'
+                            ) {
+                                $jobs[$s['id'] . '::handle'] = true;
+                            }
+                        }
+                    }
+                    $signature = mb_strcut(Repository::redact($s['signature']), 0, 2048);
+                    $this->rows('INSERT INTO symbols VALUES (NULL,?,?,?,?,?,?,?,?)', [
                         $s['id'],$s['kind'],$path,$s['line'],$s['endLine'],
-                        mb_strcut(Repository::redact($s['signature']), 0, 2048), $s['start'], $s['end']
+                        $signature, $s['start'], $s['end']
                     ]);
+                    $sid = (int) $this->db->lastInsertId();
+                    $terms = TaskTerms::weights($s['id'], $s['kind'], $signature, $path, $s['edges']);
+                    if (isset($jobs[$s['id']])) {
+                        $terms['job'] = 10;
+                        $terms['queue'] = 5;
+                    }
+                    if ($terms) {
+                        $values = implode(',', array_fill(0, count($terms), '(?,?,?)'));
+                        $params = [];
+                        foreach ($terms as $word => $weight) {
+                            array_push($params, $sid, $word, $weight);
+                        }
+                        $this->rows("INSERT INTO terms VALUES $values", $params);
+                    }
                     foreach ($s['edges'] as $edge) {
                         $this->rows('INSERT INTO edges VALUES (?,?,?,?,?,?,?)', [
                             Repository::redact($edge['source'] ?? $s['id']), Repository::redact($edge['target']),
@@ -160,13 +196,16 @@ final class Index
                     }
                 }
                 $dispatch->mark((string) $path);
+                $services->mark((string) $path);
             }
             foreach (array_keys($known) as $path) {
                 $dispatch->mark((string) $path);
+                $services->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
             }
             if ($changes || $known) {
                 $dispatch->rebuild();
+                $services->rebuild();
             }
             $this->db->exec('COMMIT');
             $this->stamps = $stamps;

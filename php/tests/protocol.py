@@ -52,6 +52,7 @@ def exercise(root):
         call(23, "code_slice", symbol="Payroll::total", verbose=True),
         call(24, "code_context", task="Payroll", entryPoints=["Payroll::total"], verbose=True),
         call(25, "code_slice", symbol="Payroll::total", knownRef="bad"),
+        call(26, "code_context", task="Hoe bereken ik het totaal van het salaris?"),
         "{",
         " " * 262144 + request("ping", "discarded"),
         request("ping", "still-alive"),
@@ -67,7 +68,7 @@ def exercise(root):
     assert "PayrollHidden" not in completed.stdout
     replies = [json.loads(line) for line in completed.stdout.splitlines()]
     assert all(r["jsonrpc"] == "2.0" for r in replies)
-    assert [r.get("id") for r in replies] == [*range(1, 26), None, "still-alive"]
+    assert [r.get("id") for r in replies] == [*range(1, 27), None, "still-alive"]
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     assert replies[0]["result"]["capabilities"] == {"tools": {}}
     tools = replies[1]["result"]["tools"]
@@ -96,6 +97,7 @@ def exercise(root):
     def payload(ident):
         return json.loads(replies[ident - 1]["result"]["content"][0]["text"])
 
+    assert payload(26)["items"][0]["id"] == "Payroll::total"
     compact, verbose = payload(4), payload(23)
     assert set(compact) == {"source", "at", "ref"}
     assert compact["source"] == verbose["source"]

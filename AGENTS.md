@@ -11,5 +11,6 @@ Run from php/ with PHP 8.3+, Composer and Python 3 for the protocol test.
     python3 tests/protocol.py
     python3 tests/checkout.py
     php bench/run.php 100 2
+    php bench/dutch.php | diff -u bench/results/dutch.json -
 
 Consult ROADMAP.md before resuming. Keep confidence evidence and source fidelity ahead of savings. Never change global client settings or remove RTK or Code Graph.

@@ -15,18 +15,27 @@ use PhpParser\Node\Stmt;
  */
 final class LaravelResolver
 {
+    use LaravelBindings;
+
     /** @var \WeakMap<Expr\CallLike,bool> */
     private \WeakMap $expanded;
+
+    private readonly RouteGroups $groups;
 
     public function __construct()
     {
         $this->expanded = new \WeakMap();
+        $this->groups = new RouteGroups();
     }
 
 
     /** @return list<Edge> */
     public function __invoke(Node $node, string $owner, ?string $class, string $path): array
     {
+        $grouped = ($this->groups)($node, $owner, $class, $path);
+        if ($grouped !== [] || $this->groups->isGroupPart($node)) {
+            return $grouped;
+        }
         if ($node instanceof Stmt\ClassMethod && $class !== null) {
             return $this->method($node, $class);
         }
@@ -37,11 +46,24 @@ final class LaravelResolver
             return [$this->edge($node, 'scope', $owner, '#[Scope]', $class)];
         }
         if ($node instanceof Stmt\Return_ && $class !== null && $owner === $class . '::getFacadeAccessor') {
-            $accessor = $this->reference($node->expr) ?? $this->literal($node->expr, 'container:');
-            return [$this->edge($node, 'facade_accessor', $accessor, 'getFacadeAccessor', $class)];
+            $edges = [];
+            foreach ($this->candidates($node->expr) as $accessor) {
+                $edges[] = $this->edge($node, 'facade_accessor', $accessor, 'getFacadeAccessor', $class);
+            }
+            return $edges;
         }
         if ($node instanceof Stmt\Return_ && str_ends_with($owner, 'Request::rules')) {
             return $this->rules($node->expr);
+        }
+        if (
+            $node instanceof Stmt\Return_ && $node->expr instanceof Expr\Array_
+            && preg_match('~(?:^|/)bootstrap/providers\.php$~', $path)
+        ) {
+            $providers = [];
+            foreach ($node->expr->items as $item) {
+                $providers[] = $this->edge($item, 'provider', $this->reference($item->value), 'provider list');
+            }
+            return $providers;
         }
         if ($node instanceof Stmt\Return_ && preg_match('~(?:^|/)config/([^/]+)\.php$~', $path, $match)) {
             return $this->configuration($node->expr, $match[1], $owner);
@@ -54,6 +76,12 @@ final class LaravelResolver
         }
         if ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name) {
             return $this->helper($node, $path);
+        }
+        if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
+            $calls = $this->serviceCall($node);
+            if ($calls) {
+                return $calls;
+            }
         }
         if (
             !($node instanceof Expr\StaticCall || $node instanceof Expr\MethodCall)
@@ -75,6 +103,12 @@ final class LaravelResolver
             $edges[] = $this->edge($node, 'facade', $this->resolved($static), 'facade call');
         }
         $verbs = ['get', 'post', 'patch', 'put', 'delete', 'any', 'match', 'options'];
+        if ($facade === 'Validator' && in_array($method, ['make', 'validate'], true)) {
+            return [...$edges, ...$this->rules($this->arg($node, 1, 'rules'))];
+        }
+        if ($method === 'validate' && $this->variableReceiver($node, 'request')) {
+            return $this->rules($this->arg($node, 0, 'rules'));
+        }
         if ($facade === 'Route' && in_array($method, $verbs, true)) {
             $action = $this->arg($node, $method === 'match' ? 2 : 1, 'action');
             $edges[] = $this->edge($node, 'route', $this->action($action, '__invoke'), 'Route::' . $method);
@@ -89,7 +123,7 @@ final class LaravelResolver
             $edges[] = $this->edge($node, 'global_scope', $scope, 'addGlobalScope', $this->resolved($static) ?? $class);
         } elseif ($method === 'middleware') {
             foreach ($this->items($this->arg($node, 0, 'middleware')) as $item) {
-                $target = $this->reference($item) ?? $this->literal($item, 'middleware:');
+                $target = $this->middleware($item);
                 $edges[] = $this->edge($node, 'middleware', $target, 'middleware registration');
             }
         } elseif ($facade === 'Event' && $method === 'listen') {
@@ -125,34 +159,16 @@ final class LaravelResolver
                 : $this->resolved($static);
             $target = $job === null ? null : $job . '::handle';
             $edges[] = $this->edge($node, 'dispatch', $target, 'possible job dispatch');
-        } elseif (in_array($method, ['bind', 'singleton', 'scoped', 'instance'], true) && $this->container($node)) {
-            $abstract = $this->arg($node, 0, 'abstract');
-            $contract = $this->reference($abstract) ?? $this->literal($abstract, 'container:');
-            $factory = $this->arg($node, 1, $method === 'instance' ? 'instance' : 'concrete');
-            if ($factory instanceof Expr\ArrowFunction) {
-                $factory = $factory->expr;
-            } elseif (
-                $factory instanceof Expr\Closure && count($factory->stmts) === 1
-                && $factory->stmts[0] instanceof Stmt\Return_
-            ) {
-                $factory = $factory->stmts[0]->expr;
-            }
-            $implementation = $this->reference($factory);
-            $target = $contract === null ? null : $implementation;
-            $edges[] = $this->edge($node, 'bind', $target, 'container ' . $method, $contract);
-        } elseif ($method === 'give' && $node instanceof Expr\MethodCall) {
-            $needs = $node->var;
-            if ($needs instanceof Expr\MethodCall && $this->named($needs, 'needs')) {
-                $when = $needs->var;
-                if ($when instanceof Expr\MethodCall && $this->named($when, 'when') && $this->container($when)) {
-                    $consumer = $this->reference($this->arg($when, 0, 'concrete'));
-                    $contract = $this->reference($this->arg($needs, 0, 'abstract'));
-                    $concrete = $this->reference($this->arg($node, 0, 'implementation'));
-                    $target = $contract === null || $consumer === null ? null : $concrete;
-                    $evidence = 'when/needs/give ' . ($contract ?? '?');
-                    $edges[] = $this->edge($node, 'contextual_bind', $target, $evidence, $consumer);
-                }
-            }
+        } elseif (
+            in_array($method, [
+                'bind', 'bindif', 'singleton', 'singletonif', 'scoped', 'scopedif', 'instance',
+                'alias', 'make', 'makewith', 'get', 'resolve', 'tag', 'tagged', 'register',
+            ], true)
+            && $this->container($node)
+        ) {
+            return [...$edges, ...$this->binding($node, $method)];
+        } elseif ($node instanceof Expr\MethodCall && in_array($method, ['give', 'giveconfig', 'givetagged'], true)) {
+            return $this->contextual($node, $method);
         } elseif ($this->variableReceiver($node, 'this')) {
             $edges = $this->instance($node, $method, $path);
         } elseif ($static !== null && $method === 'factory') {
@@ -196,18 +212,15 @@ final class LaravelResolver
             $target = $this->literal($this->arg($node, 0, 'key'), 'config:');
             return [$this->edge($node, 'config', $target, 'config helper')];
         }
-        if (in_array($name, ['event', 'dispatch', 'dispatch_sync', 'app', 'resolve'], true)) {
-            $type = match ($name) {
-                'event' => 'event',
-                'app', 'resolve' => 'resolve',
-                default => 'dispatch',
-            };
-            $argument = match ($type) {
-                'event' => 'event',
-                'resolve' => 'abstract',
-                default => 'job',
-            };
-            $target = $this->reference($this->arg($node, 0, $argument));
+        if (in_array($name, ['app', 'resolve'], true)) {
+            if ($name === 'app' && !$node->args) {
+                return [];
+            }
+            return $this->resolveService($node, $this->arg($node, 0, 'abstract'), $name);
+        }
+        if (in_array($name, ['event', 'dispatch', 'dispatch_sync'], true)) {
+            $type = $name === 'event' ? 'event' : 'dispatch';
+            $target = $this->reference($this->arg($node, 0, $type === 'event' ? 'event' : 'job'));
             if ($type === 'dispatch' && $target !== null) {
                 $target .= '::handle';
             }
@@ -286,6 +299,14 @@ final class LaravelResolver
                 continue;
             }
             foreach ($prop->default->items as $item) {
+                if ($type === 'bind') {
+                    $contract = $this->service($item->key);
+                    foreach ($this->candidates($item->value) as $candidate) {
+                        $target = $contract === null ? null : $candidate;
+                        $edges[] = $this->edge($item, 'bind', $target, '$' . $name, $contract);
+                    }
+                    continue;
+                }
                 $source = $type === 'cast' ? $class : $this->reference($item->key);
                 foreach ($this->items($item->value) as $value) {
                     $target = $this->reference($value);
@@ -310,6 +331,24 @@ final class LaravelResolver
                 $key = $this->literal($item->key, $prefix . '.');
                 if ($key !== null && strlen($key) <= 256) {
                     $edges[] = $this->edge($item, 'config_file', $owner, 'config key', 'config:' . $key);
+                    if ($key === 'app.providers' && $item->value instanceof Expr\Array_) {
+                        foreach ($item->value->items as $provider) {
+                            $name = $this->reference($provider->value);
+                            $edges[] = $this->edge($provider, 'provider', $name, 'app.providers');
+                        }
+                    }
+                    if (!$item->value instanceof Expr\Array_) {
+                        $targets = $this->candidates($item->value);
+                        $classes = array_filter($targets, static fn(?string $target): bool =>
+                            $target !== null && !str_starts_with($target, 'container:'));
+                        if ($classes) {
+                            foreach ($targets as $target) {
+                                $resolved = in_array($target, $classes, true) ? $target : null;
+                                $source = 'config:' . $key;
+                                $edges[] = $this->edge($item, 'config_class', $resolved, 'config value', $source);
+                            }
+                        }
+                    }
                     foreach ($this->configuration($item->value, $key, $owner) as $edge) {
                         $edges[] = $edge;
                     }
@@ -392,7 +431,7 @@ final class LaravelResolver
         foreach ($map->items as $item) {
             $alias = $this->literal($item->key, 'middleware:');
             foreach ($this->items($item->value) as $value) {
-                $target = $this->reference($value) ?? $this->literal($value, 'middleware:');
+                $target = $this->middleware($value);
                 $edges[] = $this->edge($item, 'middleware_alias', $alias === null ? null : $target, 'alias', $alias);
             }
         }
@@ -410,12 +449,12 @@ final class LaravelResolver
             foreach ($this->items($field->value) as $rule) {
                 $target = $this->reference($rule);
                 if ($target !== null) {
-                    $edges[] = $this->edge($field, 'validation_rule', $target, 'form request rule');
+                    $edges[] = $this->edge($field, 'validation_rule', $target, 'validation rule');
                 } elseif ($rule instanceof String_) {
                     foreach (explode('|', $rule->value) as $spec) {
                         $name = explode(':', $spec, 2)[0];
                         if (preg_match('/^[a-z_]{1,48}$/D', $name)) {
-                            $edges[] = $this->edge($rule, 'validation_rule', 'rule:' . $name, 'form request rule');
+                            $edges[] = $this->edge($rule, 'validation_rule', 'rule:' . $name, 'validation rule');
                         }
                         if (in_array($name, ['regex','not_regex'], true)) {
                             break;
@@ -425,6 +464,15 @@ final class LaravelResolver
             }
         }
         return $edges;
+    }
+
+    private function middleware(?Expr $expr): ?string
+    {
+        if ($expr instanceof String_) {
+            $key = explode(':', $expr->value, 2)[0];
+            return preg_match('/^[a-zA-Z0-9._-]{1,128}$/D', $key) ? 'middleware:' . $key : null;
+        }
+        return $this->reference($expr);
     }
 
     private function named(Expr\MethodCall $node, string $name): bool
@@ -443,7 +491,10 @@ final class LaravelResolver
             return $node->class instanceof Node\Name && $this->facade($node->class) === 'App';
         }
         $receiver = $node->var;
-        return $this->variableReceiver($node, 'app') || (
+        if ($receiver instanceof Expr\FuncCall && $receiver->name instanceof Node\Name && !$receiver->args) {
+            return strtolower($receiver->name->toString()) === 'app';
+        }
+        return $this->variableReceiver($node, 'app') || $this->variableReceiver($node, 'container') || (
             $receiver instanceof Expr\PropertyFetch && $receiver->var instanceof Expr\Variable
             && $receiver->var->name === 'this' && $receiver->name instanceof Node\Identifier
             && $receiver->name->toString() === 'app'
@@ -493,9 +544,13 @@ final class LaravelResolver
 
     private function literal(?Expr $expr, string $prefix): ?string
     {
-        return $expr instanceof String_ && preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D', $expr->value)
-            ? $prefix . $expr->value
-            : null;
+        if (!$expr instanceof String_ || !preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D', $expr->value)) {
+            return null;
+        }
+        if (($prefix === 'tag:' || $prefix === 'config:') && $this->service($expr) === null) {
+            return null;
+        }
+        return $prefix . $expr->value;
     }
 
     /** @return list<Expr|null> */
@@ -532,7 +587,8 @@ final class LaravelResolver
         if (str_starts_with($class, 'Illuminate\\Support\\Facades\\')) {
             return $this->shortName($name);
         }
-        return in_array($class, ['Route','Event','Gate','App','Bus','Config','Schedule','Schema'], true) ? $class : '';
+        $facades = ['Route', 'Event', 'Gate', 'App', 'Bus', 'Config', 'Schedule', 'Schema', 'Validator'];
+        return in_array($class, $facades, true) ? $class : '';
     }
 
     private function testPath(string $path): bool

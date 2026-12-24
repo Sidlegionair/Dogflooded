@@ -21,7 +21,7 @@ final readonly class Transport
 
     public function run(): int
     {
-        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.3.0');
+        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.4.0');
         $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
         foreach (self::tools() as $name => [$description, $properties, $required]) {
             $choice = [];
@@ -61,7 +61,7 @@ final readonly class Transport
                 'diff' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 65536],
             ], []],
             'code_tests' => ['Find related tests and possible gaps, without coverage claims.', $impact, []],
-            'code_context' => ['Assemble untrusted local source for a task.', [
+            'code_context' => ['Rank untrusted local source for a Dutch or English task.', [
                 'task' => $text + ['minLength' => 1],
                 'entryPoints' => ['type' => 'array', 'maxItems' => 10, 'items' => $text + ['minLength' => 1]],
                 'verbose' => ['type' => 'boolean'],

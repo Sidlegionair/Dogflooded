@@ -37,3 +37,9 @@ Input lines are capped at 256 KiB. Search and orientation return at most 100 rec
 code_status includes lastHashed and lastChanged for the most recent refresh. affectedFiles lists up to 20 relative paths and diagnostic counts when errors exist. A response_too_large error signals that the 2 MiB JSON result cap was exceeded. Retry with smaller limits and discard session acknowledgements.
 
 Follow implements_method, inherits_method and specialized_return edges for statically inferred dispatch. Framework-specific evidence includes middleware_alias, validation_rule and facade_accessor edges. Dynamic values can remain unresolved. The default mode avoids rehashing stable files between periodic full scans.
+
+### Dutch tasks and Laravel candidates
+
+Try code_context with `{"task":"Waar berekenen we de onkostenvergoeding?","budget":2000}`. Dutch and English use the same local vocabulary. For ambiguous terms supply entryPoints or use code_search for literal identifiers.
+
+For a caller named Billing::send try code_graph with `{"symbol":"Billing::send","direction":"out","type":"resolved_call"}`. Inspect evidence and confidence. The graph can include multiple inferred implementations and an unresolved ? for a dynamic branch. An empty list does not rule out runtime dispatch. Remove the type filter to see direct references too.
