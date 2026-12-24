@@ -43,3 +43,9 @@ Follow implements_method, inherits_method and specialized_return edges for stati
 Try code_context with `{"task":"Waar berekenen we de onkostenvergoeding?","budget":2000}`. Dutch and English use the same local vocabulary. For ambiguous terms supply entryPoints or use code_search for literal identifiers.
 
 For a caller named Billing::send try code_graph with `{"symbol":"Billing::send","direction":"out","type":"resolved_call"}`. Inspect evidence and confidence. The graph can include multiple inferred implementations and an unresolved ? for a dynamic branch. An empty list does not rule out runtime dispatch. Remove the type filter to see direct references too.
+
+### Optional context hints
+
+Set DOGFLOODED_VOCABULARY on one server process to `{"ATV":"leave balance"}`. The map accepts up to 128 entries in 16 KiB. Use whole-word aliases up to 64 bytes and one to eight ASCII expansion words up to 96 bytes. Invalid settings return invalid_vocabulary. Restart the process to change settings.
+
+A query such as “Wat verandert vanaf 1 januari 2026 voor klant X?” can promote ordered comparisons with the literal 2026-01-01 and equality checks on customer or account variables. ISO dates also work. Only the first recognized date is used. Customer hints apply across customers. Inspect the returned source for actual applicability, including indirect configuration and date ranges.

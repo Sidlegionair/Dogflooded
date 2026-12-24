@@ -25,10 +25,12 @@ use PHPStan\PhpDocParser\ParserConfig;
 
 /**
  * @phpstan-type Edge array{source?:string,target:string,type:string,confidence:string,line:int,evidence:string}
- * @phpstan-type Symbol array{id:string,kind:string,start:int,end:int,line:int,endLine:int,signature:string,imports:string,skeleton:string,edges:list<Edge>}
+ * @phpstan-type Symbol array{id:string,kind:string,start:int,end:int,line:int,endLine:int,signature:string,imports:string,skeleton:string,rules?:array<string,int>,edges:list<Edge>}
  */
 final class Analyzer
 {
+    use CollectionTypes;
+
     private readonly Parser $parser;
     private readonly Lexer $lexer;
     private readonly PhpDocParser $docs;
@@ -239,6 +241,7 @@ final class Analyzer
             };
             $owner = $this->add($node, $kind, $class);
             $types = $this->properties($node, $class);
+            $this->memberCollections($node, $types);
             $parents = match (true) {
                 $node instanceof Stmt\Class_ && $node->extends !== null => [$node->extends],
                 $node instanceof Stmt\Interface_ => $node->extends,
@@ -269,7 +272,7 @@ final class Analyzer
             foreach ($node->getParams() as $param) {
                 if ($param->var instanceof Expr\Variable && is_string($param->var->name)) {
                     $variable = $param->var->name;
-                    unset($types[$variable]);
+                    unset($types[$variable], $types[$variable . '[]'], $types[$variable . '#']);
                     $type = $param->type instanceof Node\NullableType ? $param->type->type : $param->type;
                     if ($type instanceof Node\Name) {
                         $types[$variable] = $this->name($type, $class);
@@ -281,6 +284,7 @@ final class Analyzer
                 }
                 $this->typeEdges($owner, $param->type, $class, 'parameter');
             }
+            $this->parameters($node, $types, $this->templates[$class ?? ''] ?? []);
             $this->typeEdges($owner, $node->getReturnType(), $class, 'returns');
         } elseif ($node instanceof Stmt\Property) {
             foreach ($node->props as $prop) {
@@ -298,6 +302,12 @@ final class Analyzer
             $owner = $this->add($node, 'case', $class . '::' . $node->name);
         }
         if ($owner !== null) {
+            if ($node instanceof Expr\BinaryOp) {
+                $rule = RuleTerms::comparison($node);
+                if ($rule !== null && count($this->symbols[$owner]['rules'] ?? []) < 12) {
+                    $this->symbols[$owner]['rules'][$rule] = $rule === '@customer-rule' ? 18 : 28;
+                }
+            }
             $this->references($owner, $node, $class, $types);
             if ($this->resolver !== null) {
                 $id = $this->symbols[$owner]['id'];
@@ -331,6 +341,7 @@ final class Analyzer
         $expr = $node instanceof Stmt\Expression ? $node->expr : null;
         $assignment = $expr instanceof Expr\Assign && $expr->var instanceof Expr\Variable
             && is_string($expr->var->name) ? $expr : null;
+        $element = $node instanceof Stmt\Foreach_ ? $this->element($node->expr, $types) : null;
         if ($types !== []) {
             $simple = $expr !== null || $node instanceof Stmt\Return_ || $node instanceof Stmt\Echo_
                 || $node instanceof Stmt\Nop;
@@ -345,11 +356,31 @@ final class Analyzer
             }
         }
 
+        // Loop variables must never escape a possibly empty loop.
+        if (
+            $node instanceof Stmt\Foreach_ && $element !== null
+            && $node->valueVar instanceof Expr\Variable && is_string($node->valueVar->name)
+        ) {
+            $loop = $types;
+            $loop[$node->valueVar->name] = $element;
+            $this->walk($node, $owner, $class, $loop);
+            return;
+        }
+
         // The right hand side still sees the previous receiver.
         $this->walk($node, $owner, $class, $types);
         if ($assignment !== null && $assignment->var instanceof Expr\Variable && is_string($assignment->var->name)) {
             $variable = $assignment->var->name;
-            unset($types[$variable]);
+            $item = $this->elementReceiver($assignment->expr, $types);
+            unset($types[$variable], $types[$variable . '[]'], $types[$variable . '#']);
+            if ($item !== null) {
+                $types[$variable] = $item;
+            }
+            foreach ($this->documentation($node)?->getVarTagValues() ?? [] as $tag) {
+                if ($tag->variableName === '' || $tag->variableName === '$' . $variable) {
+                    $this->collectionType($types, $variable, $tag->type, $this->templates[$class ?? ''] ?? []);
+                }
+            }
             if ($assignment->expr instanceof Expr\New_ && $assignment->expr->class instanceof Node\Name) {
                 $types[$variable] = $this->name($assignment->expr->class, $class);
             }
@@ -458,6 +489,8 @@ final class Analyzer
                 $receiver = $types['->' . $node->var->name] ?? null;
             } elseif ($node->var instanceof Expr\New_ && $node->var->class instanceof Node\Name) {
                 $receiver = $this->name($node->var->class, $class);
+            } else {
+                $receiver = $this->elementReceiver($node->var, $types);
             }
             $method = $node->name instanceof Node\Identifier ? $node->name->toString() : '?';
             $dynamic = $receiver === null || $method === '?'

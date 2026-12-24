@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Dog;
 
+use InvalidArgumentException;
+
 /** @phpstan-type Candidate array{id:string,reason:string,priority:int,score:int} */
 final readonly class Context
 {
@@ -36,11 +38,16 @@ final readonly class Context
             $seeds[] = $id;
             $this->offer($candidates, $id, 'requested', 0, -$position);
         }
+        try {
+            $words = array_merge(RuleTerms::query($task), Vocabulary::fromEnvironment()->words($task));
+        } catch (InvalidArgumentException) {
+            return ['error' => 'invalid_vocabulary'];
+        }
         $budget = is_int($args['budget'] ?? null) ? max(0, $args['budget']) : 8000;
         $limited = false;
         $this->index->rows('SAVEPOINT context_snapshot');
         try {
-            foreach ($this->matches($task, $seeds, $limited) as $match) {
+            foreach ($this->matches($words, $seeds, $limited) as $match) {
                 $id = $match['id'];
                 $test = $this->testPath($match['path']);
                 $rank = $test ? 4 : ($entries ? 3 : 1);
@@ -79,10 +86,11 @@ final readonly class Context
     }
 
     /**
+     * @param list<string> $words
      * @param list<string> $entries
      * @return list<array{id:string,path:string,score:int}>
      */
-    private function matches(string $task, array $entries, bool &$limited): array
+    private function matches(array $words, array $entries, bool &$limited): array
     {
         $stop = [];
         $prefixes = [];
@@ -94,7 +102,7 @@ final readonly class Context
             }
             array_push($stop, ...$segments, ...explode('::', $last));
         }
-        $words = array_diff(TaskTerms::words($task), $stop);
+        $words = array_diff($words, $stop);
         if (!$words) {
             return [];
         }

@@ -27,6 +27,12 @@ final class ContextTest extends TestCase
             public function calculate(Rate $rate): int { return $rate->get() * 60; }
         }
         }
+        namespace Policies {
+            class Rules {
+                function alpha($day) { return $day >= '2026-01-01'; }
+                function beta($customer) { return $customer === 'example'; }
+            }
+        }
         namespace Finance {
             class Invoice { function calculateTax() {} }
             class Verlof { function berekenSaldo() {} }
@@ -53,6 +59,15 @@ final class ContextTest extends TestCase
         unlink($this->root . '/Payroll.php');
         unlink($this->root . '/CalculationTest.php');
         rmdir($this->root);
+    }
+
+    public function testPolicyComparisons(): void
+    {
+        $items = $this->context->build(['task' => 'Vanaf 1 januari 2026 voor klant X'])['items'];
+        self::assertIsArray($items);
+        self::assertSame(['Policies\Rules::alpha', 'Policies\Rules::beta'], array_column($items, 'id'));
+        self::assertSame([], RuleTerms::query('2026-02-31'));
+        self::assertSame(['@date-2026-01-01'], RuleTerms::query('2026-01-01'));
     }
 
     public function testCrossLanguageRanking(): void

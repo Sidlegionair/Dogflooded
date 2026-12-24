@@ -59,10 +59,10 @@ final class Index
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
         $version = (int) $this->rows('PRAGMA user_version')[0]['user_version'];
-        if ($version > 8) {
+        if ($version > 9) {
             throw new RuntimeException('Cache requires a newer release');
         }
-        if ($version < 8) {
+        if ($version < 9) {
             $this->db->exec('BEGIN IMMEDIATE;
                 DROP TABLE IF EXISTS terms; DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols;
                 DROP TABLE IF EXISTS files;
@@ -85,7 +85,7 @@ final class Index
                 CREATE INDEX by_edge_type ON edges(type,source);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=8; COMMIT');
+                PRAGMA user_version=9; COMMIT');
         }
     }
 
@@ -175,6 +175,7 @@ final class Index
                     ]);
                     $sid = (int) $this->db->lastInsertId();
                     $terms = TaskTerms::weights($s['id'], $s['kind'], $signature, $path, $s['edges']);
+                    $terms = array_slice(($s['rules'] ?? []) + $terms, 0, 64, true);
                     if (isset($jobs[$s['id']])) {
                         $terms['job'] = 10;
                         $terms['queue'] = 5;
