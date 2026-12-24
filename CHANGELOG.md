@@ -19,3 +19,7 @@ Add session-scoped, explicitly acknowledged source references, resets, restorati
 ## M5
 
 Add reverse impact, test discovery, deterministic task context, inferred straight-line local receivers and byte-span lookup. 36 tests and 274 assertions, all nine protocol tools and maximum-level static analysis across source, tests and benchmarks passed.
+
+## M6 evaluation
+
+Added two reproducible synthetic runs, an isolated Git checkout test, offline installation checks and client configuration guidance. The 10,000-file run met the initial retrieval targets. Agent task accuracy and replacement readiness are unverified. Keep Code Graph and RTK.

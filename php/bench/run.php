@@ -117,6 +117,35 @@ try {
             ++$references;
         }
     }
+    // Evaluate retrieval separately from the warm timing loop. No model is involved.
+    $probes = $contextOk = $related = $routes = 0;
+    foreach ($tasks as $task) {
+        if (!str_ends_with($task['symbol'], 'Payroll::calculate') || $probes >= 100) {
+            continue;
+        }
+        ++$probes;
+        $id = $task['symbol'];
+        $module = explode('\\', $id)[1];
+        $context = $engine->call('code_context', [
+            'task' => 'Explain payroll policy', 'entryPoints' => [$id], 'budget' => 1200
+        ]);
+        $items = $context['items'] ?? [];
+        $ids = is_array($items) ? array_column($items, 'id') : [];
+        $required = array_merge([$id], array_column($task['edges'], 'target'));
+        if (!array_diff($required, array_filter($ids, 'is_string'))) {
+            ++$contextOk;
+        }
+        $impact = $engine->call('code_impact', ['symbol' => $id, 'depth' => 4]);
+        $tests = $impact['tests'] ?? [];
+        $entries = $impact['entryPoints'] ?? [];
+        $test = 'Tests\\' . $module . '\\PayrollTest::testPilotContractCapsClaims';
+        if (is_array($tests) && in_array($test, array_column($tests, 'source'), true)) {
+            ++$related;
+        }
+        if (is_array($entries) && in_array('routes/' . $module . '.php', array_column($entries, 'path'), true)) {
+            ++$routes;
+        }
+    }
     unset($engine);
     clearstatcache();
     $bytes = 0;
@@ -182,6 +211,7 @@ try {
             'forcedSliceTokens' => $sliceOk === $n ? $sliceTokens : null,
             'reductionPercent' => $sliceOk === $n ? round((1 - $sliceTokens / $baseline) * 100, 2) : null,
         ],
+        'payrollProbes' => compact('probes', 'contextOk', 'related', 'routes'),
         'duplicateProbe' => ['acknowledgedRepeats' => count($tasks), 'referencesReturned' => $references],
     ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), "\n";
 } finally {
