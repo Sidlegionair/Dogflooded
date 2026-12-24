@@ -54,9 +54,15 @@ With RTK OSS 1.4.0 on PATH run `python3 bench/compare.py` from php/. This harnes
 | Direct file bytes | 6,630 |
 | RTK read stdout | 6,630 |
 | Dogflooded source only | 2,260 |
-| Dogflooded MCP text including metadata | 4,320 |
+| Source wrapped in a single JSON field | 2,410 |
+| Dogflooded verbose MCP text | 4,320 |
+| Dogflooded default MCP text | 2,900 |
 
-Including the text payload metadata reduces the observed savings to **34.84%**. This compares RTK's default file reader only. Shell output, Git, model reasoning, discovery, protocol framing and tool schema overhead are outside this comparison.
+The default saves **56.26%** against either file reader, up from 34.84% with verbose metadata. All 30 decoded fragments matched the verbose source byte for byte, matched its SHA-256 and appeared in the expected file. These checks do not prove semantic equivalence or task accuracy.
+
+The JSON source field and escaping added about 150 estimated tokens. Other fields added 1,910 in verbose mode and 490 in the new default, a 74.35% drop in metadata overhead. The complete result text fell 32.87%. Both variants were requested separately without acknowledgements. No savings from skipped reads are included.
+
+This compares RTK's default file reader only. Shell output, Git, model reasoning, discovery, protocol framing and tool schema overhead are outside this comparison.
 
 ## Agent comparison and integration status
 

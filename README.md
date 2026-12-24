@@ -4,7 +4,7 @@ A local, read-only MCP server for agents working in PHP and Laravel monoliths. S
 
 **Experimental preview on [php-native](https://github.com/Sidlegionair/Dogflooded/tree/php-native).** Keep Code Graph and RTK enabled. No agent-level replacement comparison has been completed.
 
-On a synthetic 10,000-file fixture, warm search took 7.47 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated 34.84%. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
+On a synthetic 10,000-file fixture, warm search took 7.47 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated **56.26%** against both direct file reads and RTK’s default reader. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
 
 [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
@@ -97,6 +97,8 @@ Ask your MCP client to search for `Payroll::calculate`, slice the result and fol
 | code_context | Rank task-specific source under a budget |
 | code_status | Inspect index health and local counters |
 | code_reset | Clear session state or explicitly rebuild the private index |
+
+Version 0.3 returns compact metadata by default on `code_slice` and `code_context`. A single slice includes `source`, `at` (path and first line) and a session reference `ref`. Set `"verbose": true` to get the previous fields, including SHA-256 and line range. Pass `knownRef` only if the matching code is still in context. The metadata setting leaves source bytes untouched.
 
 See the [tool contract](php/TOOLS.md) for arguments, responses, budgets and recovery after context compaction. Results are compact JSON inside MCP text content. Inspect confidence on each edge. Exact references establish a static fact such as a declared type. Inferred calls and conventions need review. Unresolved expressions stop graph expansion. Dynamic registrations, magic methods and runtime state can change the actual behaviour. No claim of exhaustive dependency discovery or measured test coverage is made.
 

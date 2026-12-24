@@ -1,21 +1,36 @@
 {
   "tasks": 30,
   "rtk": "rtk 1.4.0",
+  "identicalFragments": 30,
   "results": {
     "file": {
       "estimatedTokens": 6630,
+      "bytes": 24480,
       "markerHits": 30
     },
     "rtk": {
       "estimatedTokens": 6630,
+      "bytes": 24480,
       "markerHits": 30
     },
     "slice": {
       "estimatedTokens": 2260,
+      "bytes": 8330,
+      "markerHits": 30
+    },
+    "sourceJson": {
+      "estimatedTokens": 2410,
+      "bytes": 8860,
+      "markerHits": 30
+    },
+    "verbose": {
+      "estimatedTokens": 4320,
+      "bytes": 15960,
       "markerHits": 30
     },
     "mcpText": {
-      "estimatedTokens": 4320,
+      "estimatedTokens": 2900,
+      "bytes": 10690,
       "markerHits": 30
     }
   }

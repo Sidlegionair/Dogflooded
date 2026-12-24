@@ -31,3 +31,9 @@ Added two reproducible synthetic runs, an isolated Git checkout test, offline in
 - Extended static Laravel resource, middleware, validation, facade and factory resolution.
 - Added source diagnostics, response limits, a matched RTK reader benchmark and isolated checks of four MCP clients.
 - Local PHP 8.4 gates passed with 41 tests and 308 assertions. See BENCHMARKS.md for measured results and remaining agent comparison requirements.
+
+## 0.3.0 evaluation
+
+- Changed default MCP metadata on code_slice and code_context. Set verbose to true for v1 output. Source representation is unchanged.
+- Added knownRef for explicitly retained content in the current session. An empty dependency list disables discovery.
+- Added a byte-equivalence check on 30 synthetic reads. Estimated text payload fell from 4,320 to 2,900 tokens.

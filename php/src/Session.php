@@ -6,7 +6,7 @@ namespace Dog;
 
 final class Session
 {
-    /** @var array<string,string> */
+    /** @var array<string,array{hash:string,ref:string}> */
     private array $sent = [];
     private int $references = 0;
     private int $saved = 0;
@@ -36,7 +36,7 @@ final class Session
             return $result;
         }
         $ids = $args['dependencies'] ?? [];
-        if (!$ids) {
+        if (!isset($args['dependencies'])) {
             $graph = (new Graph($this->index))->traverse([
                 'symbol' => $args['symbol'], 'depth' => 1, 'limit' => 24
             ]);
@@ -91,8 +91,12 @@ final class Session
         $tokens = (int) ceil(strlen($source) / 3.7);
         $result['estimatedTokens'] = $tokens;
         $key = serialize([$result['path'], $result['id'], $result['mode']]);
-        $retained = ($this->sent[$key] ?? null) === $hash || ($args['restore'] ?? false) === true;
-        if ($retained && ($args['knownHash'] ?? null) === $hash && !($args['force'] ?? false)) {
+        $previous = $this->sent[$key] ?? null;
+        $matches = $previous !== null && $previous['hash'] === $hash;
+        $acknowledged = isset($args['knownHash'])
+            ? $args['knownHash'] === $hash && ($matches || ($args['restore'] ?? false) === true)
+            : $matches && ($args['knownRef'] ?? null) === $previous['ref'];
+        if ($acknowledged && !($args['force'] ?? false)) {
             unset($result['source']);
             $this->remember($key, $hash);
             if ($this->metrics) {
@@ -112,9 +116,61 @@ final class Session
 
     private function remember(string $key, string $hash): void
     {
+        if (($this->sent[$key]['hash'] ?? null) === $hash) {
+            return;
+        }
         if (!isset($this->sent[$key]) && count($this->sent) >= 4096) {
             array_shift($this->sent);
         }
-        $this->sent[$key] = $hash;
+        $this->sent[$key] = ['hash' => $hash, 'ref' => bin2hex(random_bytes(8))];
+    }
+
+    /**
+     * Only trim representation metadata on the wire. Keep evidence, omissions and errors.
+     * @param array<string,mixed> $record
+     * @return array<string,mixed>
+     */
+    public function compact(array $record, bool $nested = false): array
+    {
+        foreach (['items', 'dependencies'] as $field) {
+            if (is_array($record[$field] ?? null)) {
+                foreach ($record[$field] as $i => $item) {
+                    if (is_array($item) && isset($item['source'])) {
+                        $fields = array_filter($item, 'is_string', ARRAY_FILTER_USE_KEY);
+                        $record[$field][$i] = $this->compact($fields, true);
+                    }
+                }
+            }
+        }
+        if (!is_string($record['path'] ?? null) || !is_int($record['line'] ?? null)) {
+            return $record;
+        }
+        if (isset($record['reference'])) {
+            $record['at'] = $record['path'] . ':' . $record['line'];
+            unset($record['path'], $record['line'], $record['endLine'], $record['kind'], $record['estimatedTokens']);
+            return $record;
+        }
+        if (!isset($record['source'])) {
+            return $record;
+        }
+        $key = serialize([$record['path'], $record['id'], $record['mode']]);
+        $entry = $this->sent[$key] ?? null;
+        if ($entry !== null && $entry['hash'] === $record['hash']) {
+            $record['ref'] = $entry['ref'];
+        }
+        $record['at'] = $record['path'] . ':' . $record['line'];
+        unset(
+            $record['kind'],
+            $record['line'],
+            $record['endLine'],
+            $record['path'],
+            $record['mode'],
+            $record['estimatedTokens'],
+            $record['hash']
+        );
+        if (!$nested) {
+            unset($record['id']);
+        }
+        return $record;
     }
 }

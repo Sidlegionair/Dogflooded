@@ -34,7 +34,7 @@ Orientation reads bounded composer.json manifests as JSON. It can sample declara
 
 ## Session protocol
 
-Each stdio process remembers up to 4,096 content digests indexed by path, identity and representation. Source is returned by default. A reference requires the client to provide knownHash matching the current SHA-256 of the displayed bytes. The process must have seen that complete representation, or the client explicitly asserts possession using restore. A reset clears memory and counters. Force bypasses suppression. Clients must discard acknowledgements when context is lost. No persistent session files.
+Each stdio process remembers up to 4,096 content digests indexed by path, identity and representation. Source is returned by default. A client can acknowledge retained bytes with knownHash or a random session-local knownRef. The server verifies the current SHA-256 against the retained digest for that path, identity and representation. Compact serialization applies only to MCP slices and context packages. The internal retrieval records retain full metadata. The process must have seen that complete representation, or the client explicitly asserts possession using restore. A reset clears memory and counters. Force bypasses suppression. Clients must discard acknowledgements when context is lost. No persistent session files.
 
 Budget estimates count source bytes divided by 3.7 and rounded upward per fragment. JSON envelopes, references and omissions are outside the source budget. Whole fragments are omitted rather than cutting declarations halfway. Partial responses never register missing content. --no-metrics disables session counters. Reported savings describe avoided source only.
 

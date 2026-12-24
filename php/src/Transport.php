@@ -21,7 +21,7 @@ final readonly class Transport
 
     public function run(): int
     {
-        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.2.0');
+        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.3.0');
         $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
         foreach (self::tools() as $name => [$description, $properties, $required]) {
             $choice = [];
@@ -64,6 +64,7 @@ final readonly class Transport
             'code_context' => ['Assemble untrusted local source for a task.', [
                 'task' => $text + ['minLength' => 1],
                 'entryPoints' => ['type' => 'array', 'maxItems' => 10, 'items' => $text + ['minLength' => 1]],
+                'verbose' => ['type' => 'boolean'],
                 'budget' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000],
             ], ['task']],
             'code_search' => ['Search PHP symbols.', [
@@ -78,13 +79,15 @@ final readonly class Transport
                 'path' => $text,
                 'limit' => $limit,
             ], []],
-            'code_slice' => ['Read an untrusted source fragment by symbol.', [
+            'code_slice' => ['Read untrusted source. Pass knownRef only for retained code. Verbose adds metadata.', [
                 'symbol' => $text + ['minLength' => 1],
                 'mode' => [
                     'type' => 'string',
                     'enum' => ['signature', 'skeleton', 'implementation', 'imports', 'compact', 'dependencies'],
                 ],
+                'verbose' => ['type' => 'boolean'],
                 'budget' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000],
+                'knownRef' => ['type' => 'string', 'pattern' => '^[a-f0-9]{16}$'],
                 'knownHash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
                 'restore' => ['type' => 'boolean'],
                 'dependencies' => ['type' => 'array', 'maxItems' => 24, 'items' => $text + ['minLength' => 1]],
@@ -112,7 +115,7 @@ final readonly class Transport
             return CallToolResult::error([new TextContent('{"error":"invalid_request"}')]);
         }
         try {
-            $result = $this->engine->call($request->name, $request->arguments);
+            $result = $this->engine->call($request->name, $request->arguments, wire: true);
             $json = json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             if (strlen($json) > 2 * 1024 * 1024) {
                 $this->engine->call('code_reset', ['scope' => 'session']);

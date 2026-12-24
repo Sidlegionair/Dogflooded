@@ -211,4 +211,51 @@ PHP_SOURCE;
             self::assertSame(0, $reset['references']);
         }
     }
+
+    public function testWireReferenceNeedsCurrentPossession(): void
+    {
+        $engine = new Engine($this->repo, 0);
+        $args = ['symbol' => self::HELPER];
+        $first = $engine->call('code_slice', $args, wire: true);
+        self::assertIsString($first['ref']);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{16}$/D', $first['ref']);
+        self::assertSame($first, $engine->call('code_slice', $args, wire: true));
+        $ack = $args + ['knownRef' => $first['ref']];
+        $repeat = $engine->call('code_slice', $ack, wire: true);
+        self::assertTrue($repeat['reference']);
+        self::assertArrayNotHasKey('source', $repeat);
+        self::assertSame(self::HELPER, $repeat['id']);
+        self::assertSame($first['at'], $repeat['at']);
+        self::assertIsString($first['source']);
+        self::assertSame(hash('sha256', $first['source']), $repeat['hash']);
+        self::assertSame($first, $engine->call('code_slice', $ack + ['force' => true], wire: true));
+        $signature = $engine->call('code_slice', $ack + ['mode' => 'signature'], wire: true);
+        self::assertNotSame($first['ref'], $signature['ref']);
+        $agent = new Engine($this->repo, 0);
+        self::assertArrayHasKey('source', $agent->call('code_slice', $ack, wire: true));
+        $engine->call('code_reset', ['scope' => 'session']);
+        self::assertArrayHasKey('source', $engine->call('code_slice', $ack + ['restore' => true], wire: true));
+        $before = $engine->call('code_slice', $args, wire: true);
+        file_put_contents($this->path, str_replace('return 42;', 'return 99;', self::SOURCE));
+        $after = $engine->call('code_slice', $args + ['knownRef' => $before['ref']], wire: true);
+        self::assertIsString($after['source']);
+        self::assertStringContainsString('return 99;', $after['source']);
+        self::assertNotSame($before['ref'], $after['ref']);
+    }
+
+    public function testWirePreservesExplicitOmissionsAndDependencyChoice(): void
+    {
+        $engine = new Engine($this->repo);
+        $args = ['symbol' => self::METHOD, 'mode' => 'dependencies'];
+        $empty = $engine->call('code_slice', $args + ['dependencies' => []], wire: true);
+        self::assertSame([], $empty['dependencies']);
+        $tiny = $engine->call('code_slice', $args + ['budget' => 1], wire: true);
+        self::assertTrue($tiny['truncated']);
+        self::assertArrayNotHasKey('ref', $tiny);
+        self::assertIsArray($tiny['omitted']);
+        self::assertContains(self::METHOD, $tiny['omitted']);
+        $auto = $engine->call('code_slice', $args, wire: true);
+        self::assertIsArray($auto['dependencies']);
+        self::assertSame([self::HELPER], array_column($auto['dependencies'], 'id'));
+    }
 }

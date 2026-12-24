@@ -21,7 +21,7 @@ final class Engine
     /** @param array<string,mixed> $args
      * @return array<string,mixed>
      */
-    public function call(string $name, array $args): array
+    public function call(string $name, array $args, bool $wire = false): array
     {
         $this->index->refresh($name === 'code_reset' && ($args['scope'] ?? null) === 'index');
         if ($name === 'code_reset') {
@@ -29,7 +29,11 @@ final class Engine
         }
         $this->index->rows('SAVEPOINT tool_snapshot');
         try {
-            return $this->dispatch($name, $args);
+            $result = $this->dispatch($name, $args);
+            if ($wire && empty($args['verbose']) && in_array($name, ['code_slice', 'code_context'], true)) {
+                return $this->session->compact($result);
+            }
+            return $result;
         } finally {
             $this->index->rows('RELEASE tool_snapshot');
         }

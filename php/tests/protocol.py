@@ -49,6 +49,9 @@ def exercise(root):
         call(20, "code_impact", path="Payroll.php", symbol="Payroll"),
         call(21, "code_tests"),
         call(22, "code_slice", symbol="Payroll::total", mode="dependencies", dependencies=["Payroll"]),
+        call(23, "code_slice", symbol="Payroll::total", verbose=True),
+        call(24, "code_context", task="Payroll", entryPoints=["Payroll::total"], verbose=True),
+        call(25, "code_slice", symbol="Payroll::total", knownRef="bad"),
         "{",
         " " * 262144 + request("ping", "discarded"),
         request("ping", "still-alive"),
@@ -64,7 +67,7 @@ def exercise(root):
     assert "PayrollHidden" not in completed.stdout
     replies = [json.loads(line) for line in completed.stdout.splitlines()]
     assert all(r["jsonrpc"] == "2.0" for r in replies)
-    assert [r.get("id") for r in replies] == [*range(1, 23), None, "still-alive"]
+    assert [r.get("id") for r in replies] == [*range(1, 26), None, "still-alive"]
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     assert replies[0]["result"]["capabilities"] == {"tools": {}}
     tools = replies[1]["result"]["tools"]
@@ -90,6 +93,22 @@ def exercise(root):
     for index in (19, 20):
         assert replies[index]["error"]["code"] == -32602, replies[index]
     assert "return 731;" in replies[18]["result"]["content"][0]["text"]
+    def payload(ident):
+        return json.loads(replies[ident - 1]["result"]["content"][0]["text"])
+
+    compact, verbose = payload(4), payload(23)
+    assert set(compact) == {"source", "at", "ref"}
+    assert compact["source"] == verbose["source"]
+    assert compact["at"] == f'{verbose["path"]}:{verbose["line"]}'
+    assert len(verbose["hash"]) == 64 and "ref" not in verbose
+    assert payload(22)["dependencies"][0]["id"] == "Payroll"
+    assert "hash" not in payload(22)["dependencies"][0]
+    items, details = payload(19)["items"], payload(24)["items"]
+    assert items and len(items) == len(details)
+    for item, detail in zip(items, details):
+        assert all(item[key] == detail[key] for key in ("id", "source", "reason"))
+        assert "ref" in item and "hash" in detail
+    assert replies[24]["error"]["code"] == -32602
     assert replies[-2]["error"]["code"] == -32700
     assert replies[-1]["result"] == {}
 
