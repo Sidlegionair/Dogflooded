@@ -3,6 +3,7 @@
 A local, read-only MCP server for agents working in PHP and Laravel monoliths. Search declarations, retrieve one method with its business rules and follow dependencies without starting the target application. Uses PHP, SQLite and stdio. No Python or Node runtime is required by the server.
 
 **Experimental preview on [php-native](https://github.com/Sidlegionair/Dogflooded/tree/php-native).** Keep Code Graph and RTK enabled. No agent-level replacement comparison has been completed.
+
 On a synthetic 10,000-file fixture, warm search took 6.83 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
 
 [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)

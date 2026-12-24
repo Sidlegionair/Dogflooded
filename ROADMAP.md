@@ -4,7 +4,7 @@ The php-native branch is an experimental evaluation build. M1 through M6 have lo
 
 ## Next priorities
 
-1. Measure real agent performance on comparable, authorized enterprise tasks before considering Code Graph replacement. Verify all four clients in live sessions and run the supported PHP matrix.
+1. Measure real agent performance on comparable, authorized enterprise tasks before considering Code Graph replacement. Verify all four clients in live sessions and extend the PHP matrix to newer releases.
 2. Bound refresh tail latency on larger heterogeneous projects. Content reconciliation currently reads all permitted files at each interval. SQLite has one writer. Test recovery during concurrent corruption and crashes.
 3. Extend receiver inference, inherited method resolution, PHPDoc template substitution, case-sensitive constant and property identities, dynamic provider registration and framework-version fixtures. External declarations can be absent. Configurable project-specific semantic rules are still limited to namespaces, layout, exclusions and a Deptrac subset.
 4. Evaluate broader Laravel patterns including resource expansion, middleware alias chains, provider precedence, custom facade mappings and validation DSLs. Runtime branching cannot be verified statically.
