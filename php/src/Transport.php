@@ -21,7 +21,7 @@ final readonly class Transport
 
     public function run(): int
     {
-        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.4.0');
+        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.5.0-dev');
         $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
         foreach (self::tools() as $name => [$description, $properties, $required]) {
             $choice = [];

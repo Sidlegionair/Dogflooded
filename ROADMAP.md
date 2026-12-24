@@ -21,3 +21,7 @@ Keep RTK and Code Graph enabled until measured agent evidence supports a change.
 5. Compare against the deployed Code Graph on the same tasks. Dogflooded already supports slices, graph walks, impact and test references. Gaps include complete interprocedural dispatch, measured coverage and historical deleted-file mapping. Record the baseline version and verify its capabilities before claiming relative advantages. Track missed callers, false edges, cost per success and accuracy.
 
 Boost coexistence stays in documentation and matched benchmarks. Keep all nine tools independent of Laravel runtime access.
+
+## 0.5 development checkpoint
+
+Implemented conditional object inference using PHPStan types, one producing method across files, generic collection terminals and bounded Eloquent single-result chains. Next extend multi-hop factory returns, relationship builders, custom scopes, inherited declarations and polymorphic dispatch. Measure against unseen caller labels before widening dynamic heuristics. Continue enterprise indexing and concurrency work after semantic validation. The nine-tool and independent Boost boundaries remain unchanged.

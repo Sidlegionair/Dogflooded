@@ -59,14 +59,19 @@ final class Index
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
         $version = (int) $this->rows('PRAGMA user_version')[0]['user_version'];
-        if ($version > 9) {
+        if ($version > 10) {
             throw new RuntimeException('Cache requires a newer release');
         }
-        if ($version < 9) {
+        if ($version < 10) {
             $this->db->exec('BEGIN IMMEDIATE;
-                DROP TABLE IF EXISTS terms; DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols;
+                DROP TABLE IF EXISTS flows; DROP TABLE IF EXISTS terms; DROP TABLE IF EXISTS edges;
+                DROP TABLE IF EXISTS symbols;
                 DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
+                CREATE TABLE flows(source TEXT, owner TEXT COLLATE NOCASE, producer TEXT COLLATE NOCASE,
+                    method TEXT, path TEXT REFERENCES files ON DELETE CASCADE, line INTEGER);
+                CREATE INDEX flow_owner ON flows(owner);
+                CREATE INDEX flow_path ON flows(path);
                 CREATE TABLE symbols(sid INTEGER PRIMARY KEY, id TEXT COLLATE NOCASE, kind TEXT, path TEXT
                 REFERENCES files ON DELETE CASCADE, line INTEGER, endLine INTEGER, signature TEXT,
                 startByte INTEGER, endByte INTEGER);
@@ -85,7 +90,7 @@ final class Index
                 CREATE INDEX by_edge_type ON edges(type,source);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=9; COMMIT');
+                PRAGMA user_version=10; COMMIT');
         }
     }
 
@@ -127,6 +132,7 @@ final class Index
             }
             $known = array_column($this->rows('SELECT path,hash FROM files'), 'hash', 'path');
             $changes = 0;
+            $returns = new ReturnDispatch($this);
             $dispatch = new Dispatch($this);
             $services = new ServiceDispatch($this);
             foreach ($this->repo->inventory() as $path => $stamp) {
@@ -153,6 +159,7 @@ final class Index
                 ++$changes;
                 $dispatch->mark((string) $path);
                 $services->mark((string) $path);
+                $returns->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
                 $parsed = $this->parser->parse($path, $code);
                 $this->rows('INSERT INTO files VALUES (?,?,?)', [$path,$hash,count($parsed['errors'])]);
@@ -188,6 +195,13 @@ final class Index
                         }
                         $this->rows("INSERT INTO terms VALUES $values", $params);
                     }
+                    foreach ($s['flows'] ?? [] as [$producer, $method, $line]) {
+                        $producer = Repository::redact($producer);
+                        $this->rows('INSERT INTO flows VALUES (?,?,?,?,?,?)', [
+                            Repository::redact($s['id']), explode('::', $producer, 2)[0],
+                            $producer, Repository::redact($method), $path, $line
+                        ]);
+                    }
                     foreach ($s['edges'] as $edge) {
                         $this->rows('INSERT INTO edges VALUES (?,?,?,?,?,?,?)', [
                             Repository::redact($edge['source'] ?? $s['id']), Repository::redact($edge['target']),
@@ -198,15 +212,18 @@ final class Index
                 }
                 $dispatch->mark((string) $path);
                 $services->mark((string) $path);
+                $returns->mark((string) $path);
             }
             foreach (array_keys($known) as $path) {
                 $dispatch->mark((string) $path);
                 $services->mark((string) $path);
+                $returns->mark((string) $path);
                 $this->rows('DELETE FROM files WHERE path=?', [$path]);
             }
             if ($changes || $known) {
                 $dispatch->rebuild();
                 $services->rebuild();
+                $returns->rebuild();
             }
             $this->db->exec('COMMIT');
             $this->stamps = $stamps;

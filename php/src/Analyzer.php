@@ -25,11 +25,12 @@ use PHPStan\PhpDocParser\ParserConfig;
 
 /**
  * @phpstan-type Edge array{source?:string,target:string,type:string,confidence:string,line:int,evidence:string}
- * @phpstan-type Symbol array{id:string,kind:string,start:int,end:int,line:int,endLine:int,signature:string,imports:string,skeleton:string,rules?:array<string,int>,edges:list<Edge>}
+ * @phpstan-type Symbol array{id:string,kind:string,start:int,end:int,line:int,endLine:int,signature:string,imports:string,skeleton:string,rules?:array<string,int>,flows?:list<array{string,string,int}>,edges:list<Edge>}
  */
 final class Analyzer
 {
     use CollectionTypes;
+    use ReceiverTypes;
 
     private readonly Parser $parser;
     private readonly Lexer $lexer;
@@ -272,7 +273,8 @@ final class Analyzer
             foreach ($node->getParams() as $param) {
                 if ($param->var instanceof Expr\Variable && is_string($param->var->name)) {
                     $variable = $param->var->name;
-                    unset($types[$variable], $types[$variable . '[]'], $types[$variable . '#']);
+                    unset($types[$variable . '@'], $types[$variable . '|'], $types[$variable]);
+                    unset($types[$variable . '[]'], $types[$variable . '#']);
                     $type = $param->type instanceof Node\NullableType ? $param->type->type : $param->type;
                     if ($type instanceof Node\Name) {
                         $types[$variable] = $this->name($type, $class);
@@ -371,8 +373,17 @@ final class Analyzer
         $this->walk($node, $owner, $class, $types);
         if ($assignment !== null && $assignment->var instanceof Expr\Variable && is_string($assignment->var->name)) {
             $variable = $assignment->var->name;
+            $producer = $this->producer($assignment->expr, $class, $types);
+            $choices = $this->alternatives($assignment->expr, $class);
             $item = $this->elementReceiver($assignment->expr, $types);
-            unset($types[$variable], $types[$variable . '[]'], $types[$variable . '#']);
+            unset($types[$variable . '@'], $types[$variable . '|'], $types[$variable]);
+            unset($types[$variable . '[]'], $types[$variable . '#']);
+            if ($producer !== null) {
+                $types[$variable . '@'] = $producer;
+            }
+            if ($choices !== null) {
+                $types[$variable . '|'] = $choices;
+            }
             if ($item !== null) {
                 $types[$variable] = $item;
             }
@@ -493,6 +504,22 @@ final class Analyzer
                 $receiver = $this->elementReceiver($node->var, $types);
             }
             $method = $node->name instanceof Node\Identifier ? $node->name->toString() : '?';
+            if ($receiver === null && $method !== '?' && !$node instanceof Expr\StaticCall) {
+                $var = $node->var;
+                $choices = $var instanceof Expr\Variable && is_string($var->name)
+                    ? ($types[$var->name . '|'] ?? null) : $this->alternatives($var, $class);
+                if ($choices !== null) {
+                    foreach (explode('|', $choices) as $choice) {
+                        $target = $choice . '::' . $method;
+                        $this->edge($owner, $node, $target, 'calls', 'inferred', 'PHPStan conditional object type');
+                    }
+                    return;
+                }
+                $producer = $this->producer($var, $class, $types);
+                if ($producer !== null) {
+                    $this->symbols[$owner]['flows'][] = [$producer, $method, $node->getStartLine()];
+                }
+            }
             $dynamic = $receiver === null || $method === '?'
                 || in_array(strtolower($receiver), ['static', 'parent'], true);
             $confidence = $dynamic ? 'unresolved' : 'inferred';
@@ -517,6 +544,17 @@ final class Analyzer
             }
             foreach ($doc->getTags() as $tag) {
                 $type = $tag->value->type ?? null;
+                if (
+                    $node instanceof Stmt\ClassMethod && $type instanceof Type\TypeNode
+                    && in_array($tag->name, ['@return', '@phpstan-return'], true)
+                ) {
+                    $elements = [];
+                    $templates = $local + ($this->templates[$class ?? ''] ?? []);
+                    $this->collectionType($elements, 'result', $type, $templates);
+                    if (isset($elements['result#'])) {
+                        $this->edge($owner, $node, $elements['result#'], 'collection_item', 'inferred', $tag->name);
+                    }
+                }
                 if ($type instanceof Type\IdentifierTypeNode) {
                     if (isset($local[$type->name])) {
                         continue;

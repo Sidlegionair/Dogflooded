@@ -6,13 +6,15 @@ A local, read-only MCP server for agents working in PHP and Laravel monoliths. S
 
 Use `code_context` with Dutch or English tasks, for example “Waar berekenen we de onkostenvergoeding?” Add `entryPoints` to focus on one module. Follow `resolved_call` edges in `code_graph` to inspect possible Laravel implementations behind facades, container aliases and configuration. Runtime choices remain uncertain.
 
-On a synthetic 10,000-file fixture, warm search took 5.70 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated **56.26%** against both direct file reads and RTK’s default reader. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
+The 0.5 development build adds inferred `return_call` edges for typed factories, annotated collections and single-model Eloquent queries. For example, `$store->load()?->pay()` can lead to `Invoice::pay` through a declaration in another file. PHPStan type objects also capture conditional construction alternatives. See [supported cases](php/TOOLS.md). Restart the server after upgrading dependencies. Schema 10 rebuilds the private index on first use.
+
+On a synthetic 10,000-file fixture, warm search took 6.17 ms at p95 and targeted slices reduced estimated source tokens by 65.91%. Including MCP text metadata, a separate 30-read comparison saved an estimated **56.26%** against both direct file reads and RTK’s default reader. See [the workload and limitations](BENCHMARKS.md) before applying these results to an enterprise application.
 
 [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Benchmarks](BENCHMARKS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ## Install
 
-Use a separate directory outside the application. Requires a POSIX host, PHP CLI 8.3+ with PDO SQLite, POSIX and mbstring, and Composer 2. Install the PHP XML extensions for development tests.
+Use a separate directory outside the application. Requires a POSIX host, PHP CLI 8.3+ with PDO SQLite, POSIX, Phar and mbstring, and Composer 2. Install the PHP XML extensions for development tests.
 
 ```sh
 git clone --branch php-native https://github.com/Sidlegionair/Dogflooded.git

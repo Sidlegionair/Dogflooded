@@ -119,3 +119,7 @@ The JSON object contains `usd_per_million` with numeric input, cached and output
 Use integer counts and actual rates. Leave unavailable experiments unreported. The scorer requires every task and repeat in each arm. It totals tokens, calls and duration and reports the fraction correct. Estimated USD charges uncached input, cached input and output separately and excludes infrastructure. Cost per success includes failed attempts in total spend and is null without successes.
 
 Changes are signed after minus before. Compare each single server with vanilla and Dogflooded directly with Code Graph. Compare the pair with Boost alone for Dogflooded's incremental effect and with Dogflooded alone for Boost's effect. Adding RTK to the pair measures its conditional contribution. Effects can interact. Never attribute the full stack's savings to a single tool.
+
+## 0.5 development checkpoint
+
+[10,000-file result](php/bench/results/return-625.json) from `php bench/run.php 625 1` on PHP 8.4.27. Cold indexing took 7.29 seconds. Warm p95 was 6.17 ms for search, 0.344 ms for slicing and 0.120 ms for graph traversal. A one-file refresh hashed one file and took 109.645 ms. The index occupied 51,269,632 bytes. All 100 seeded payroll probes passed for context, related tests and routes. This single synthetic run does not measure agent performance or general precision of the new edges.

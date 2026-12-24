@@ -40,7 +40,7 @@ Budget estimates count source bytes divided by 3.7 and rounded upward per fragme
 
 ## Retrieval and impact
 
-Schema 9 stores inclusive byte spans. Implementation reads validate current content before slicing without reparsing. Skeletons and imports use a fresh AST. Every tool reads a consistent SQLite snapshot. Multiple file reads remain subject to concurrent edits. Reverse impact maps a unified diff to new-side line spans and groups reachable evidence. Deleted files cannot be mapped without history. Task retrieval takes up to 24 normalized terms, up to twelve symbol matches and bounded graph walks. Explicit entry points constrain lexical matches to their namespaces. Ranking favours requested symbols, implementations, direct dependencies, task matches, tests and indirect edges. At most 32 candidates are assembled. Results do not rely on embeddings or network calls.
+Schema 10 stores inclusive byte spans. Implementation reads validate current content before slicing without reparsing. Skeletons and imports use a fresh AST. Every tool reads a consistent SQLite snapshot. Multiple file reads remain subject to concurrent edits. Reverse impact maps a unified diff to new-side line spans and groups reachable evidence. Deleted files cannot be mapped without history. Task retrieval takes up to 24 normalized terms, up to twelve symbol matches and bounded graph walks. Explicit entry points constrain lexical matches to their namespaces. Ranking favours requested symbols, implementations, direct dependencies, task matches, tests and indirect edges. At most 32 candidates are assembled. Results do not rely on embeddings or network calls.
 
 ## Static dispatch and framework rules
 
@@ -58,4 +58,10 @@ ServiceDispatch tracks old and new registration keys. A recursive SQLite query f
 
 The client routes requests. Dogflooded retains nine stdio tools, a private SQLite index and local PHP parsing, including for plain PHP projects. There is no Boost or Laravel MCP dependency, detection, adapter, shared cache or server-to-server connection. Boost runs separately under the application's trust policy. Its runtime access and logs fall outside Dogflooded's read-only boundary. Reconsider coupling only with evidence of a measurable benefit and a security review.
 
-Schema 9 invalidates old graphs for inferred PHPDoc collection elements. PHPStan's PHPDoc parser supplies syntax for annotated parameters, properties and same-class method returns. Selected collection operations preserve element types. Arbitrary transformations and runtime dispatch remain uncertain. Query aliases come from the server operator, expand once and share the 24-term limit. Invalid vocabulary returns invalid_vocabulary on code_context.
+Schema 9 introduced inferred PHPDoc collection elements. PHPStan's PHPDoc parser supplies syntax for annotated parameters, properties and same-class method returns. Selected collection operations preserve element types. Arbitrary transformations and runtime dispatch remain uncertain. Query aliases come from the server operator, expand once and share the 24-term limit. Invalid vocabulary returns invalid_vocabulary on code_context.
+
+## Call results across files
+
+Schema 10 stores pending call sites in flows, keyed by receiver owner and source path. Analyzer tracks straight-line assignments and direct chains. A producer identifies a method, a method followed by [] for a collection element, or a candidate Eloquent model. ReturnDispatch uses the dirty types that Dispatch expanded to include descendants, plus changed source paths. It regenerates return_call edges in the same SQLite transaction after resolving template returns. Base class deletion can therefore remove inferred model calls in unchanged files.
+
+For a ternary or match with up to 16 known object or null alternatives, ReceiverTypes constructs PHPStan ObjectType and UnionType values for possible objects. Null contributes no method target. Unknown arms stop that inference. These operations need no reflection provider. Full PHPStan project analysis would introduce a different trust model and is excluded.

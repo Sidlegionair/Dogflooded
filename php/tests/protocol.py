@@ -54,6 +54,8 @@ def exercise(root):
         call(25, "code_slice", symbol="Payroll::total", knownRef="bad"),
         call(26, "code_context", task="Hoe bereken ik het totaal van het salaris?"),
         call(27, "code_context", task="Eindstaat"),
+        call(28, "code_graph", symbol="issue", type="return_call", direction="out"),
+        call(29, "code_graph", symbol="choose", type="calls", direction="out"),
         "{",
         " " * 262144 + request("ping", "discarded"),
         request("ping", "still-alive"),
@@ -70,7 +72,7 @@ def exercise(root):
     assert "PayrollHidden" not in completed.stdout
     replies = [json.loads(line) for line in completed.stdout.splitlines()]
     assert all(r["jsonrpc"] == "2.0" for r in replies)
-    assert [r.get("id") for r in replies] == [*range(1, 28), None, "still-alive"]
+    assert [r.get("id") for r in replies] == [*range(1, 30), None, "still-alive"]
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     assert replies[0]["result"]["capabilities"] == {"tools": {}}
     tools = replies[1]["result"]["tools"]
@@ -101,6 +103,8 @@ def exercise(root):
 
     assert payload(26)["items"][0]["id"] == "Payroll::total"
     assert payload(27)["items"][0]["id"] == "Payroll::total"
+    assert payload(28)["edges"][0]["target"] == "Payroll::total"
+    assert {e["target"] for e in payload(29)["edges"]} == {"Monthly::pay", "Weekly::pay"}
     compact, verbose = payload(4), payload(23)
     assert set(compact) == {"source", "at", "ref"}
     assert compact["source"] == verbose["source"]
@@ -122,6 +126,9 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / "app"
         root.mkdir()
+        (root / "Choice.php").write_text("<?php function choose($ok) { $s = $ok ? new Monthly : new Weekly; $s->pay(); }")
+        (root / "Factory.php").write_text("<?php class Factory { function make(): Payroll {} }")
+        (root / "Issue.php").write_text("<?php function issue(Factory $f) { $f->make()->total(); }")
         (root / "Payroll.php").write_text(
             "<?php interface Payable {} class Payroll implements Payable { public function total(): int { return 731; } }"
         )

@@ -48,3 +48,8 @@ Added two reproducible synthetic runs, an isolated Git checkout test, offline in
 
 - Documented independent Boost and Dogflooded client configurations and added offline scoring for six matched agent configurations.
 - Added PHPDoc collection element dispatch, per-process vocabulary and context hints for date and customer comparisons. Schema 9 rebuilds older indexes. The MCP inventory remains at nine tools.
+
+### 0.5.0-dev
+
+- Added inferred return_call and collection_item relationships and bounded conditional construction inference. Schema 10 rebuilds previous caches.
+- PHPStan and ext-phar are production requirements. Install from the updated lock file. No Laravel runtime or new MCP tools are required.

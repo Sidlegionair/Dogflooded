@@ -1,0 +1,72 @@
+{
+    "mode": "deterministic in-process Engine calls; no agent, MCP transport or model",
+    "php": "8.4.27",
+    "os": "Linux x86_64",
+    "modules": 625,
+    "rounds": 1,
+    "initial": {
+        "files": 10000,
+        "diagnostics": 0,
+        "edges": 57500,
+        "symbols": 30000,
+        "lastHashed": 10000,
+        "lastChanged": 10000,
+        "refreshMs": 2000,
+        "session": {
+            "remembered": 0,
+            "references": 0,
+            "estimatedSourceTokensAvoided": 0
+        }
+    },
+    "coldMs": 7285.253,
+    "warmSamplesPerTool": 1875,
+    "warmMs": {
+        "search": {
+            "p50": 4.0296,
+            "p95": 6.1678,
+            "p99": 7.521
+        },
+        "slice": {
+            "p50": 0.1283,
+            "p95": 0.3442,
+            "p99": 0.6699
+        },
+        "graph": {
+            "p50": 0.048,
+            "p95": 0.1195,
+            "p99": 0.2217
+        }
+    },
+    "warmLoopMsIncludingScoring": 9064.674,
+    "warmToolCalls": 5625,
+    "oneFileRefreshMs": 109.645,
+    "hashedFiles": 1,
+    "changedFiles": 1,
+    "peakPhpAllocatedBytes": 25165824,
+    "indexBytesAfterClose": 51269632,
+    "top1SearchCorrect": 1875,
+    "slicesCorrect": 1875,
+    "directInternalCalls": {
+        "matched": 4375,
+        "reported": 4375,
+        "expected": 4375,
+        "precision": 1,
+        "recall": 1
+    },
+    "sourceOnlyEstimate": {
+        "method": "ceil(bytes \/ 3.7) per fragment, excludes metadata",
+        "naiveFullFileTokens": 414375,
+        "forcedSliceTokens": 141250,
+        "reductionPercent": 65.91
+    },
+    "payrollProbes": {
+        "probes": 100,
+        "contextOk": 100,
+        "related": 100,
+        "routes": 100
+    },
+    "duplicateProbe": {
+        "acknowledgedRepeats": 1875,
+        "referencesReturned": 1875
+    }
+}

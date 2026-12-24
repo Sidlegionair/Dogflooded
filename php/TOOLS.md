@@ -49,3 +49,9 @@ For a caller named Billing::send try code_graph with `{"symbol":"Billing::send",
 Set DOGFLOODED_VOCABULARY on one server process to `{"ATV":"leave balance"}`. The map accepts up to 128 entries in 16 KiB. Use whole-word aliases up to 64 bytes and one to eight ASCII expansion words up to 96 bytes. Invalid settings return invalid_vocabulary. Restart the process to change settings.
 
 A query such as “Wat verandert vanaf 1 januari 2026 voor klant X?” can promote ordered comparisons with the literal 2026-01-01 and equality checks on customer or account variables. ISO dates also work. Only the first recognized date is used. Customer hints apply across customers. Inspect the returned source for actual applicability, including indirect configuration and date ranges.
+
+### Following method results
+
+Use code_graph with `{"symbol":"Checkout::submit","direction":"out","type":"return_call","depth":1}`. Inspect evidence to identify the producing method or Eloquent model. Reverse traversal from a candidate method finds consumers. The direct calls observation may remain unresolved alongside the inferred return_call.
+
+Supported cases include named native method returns, existing specialized template returns, and first, last, sole or firstOrFail on annotated Laravel collections. Static Eloquent roots require indexed ancestry to Illuminate\Database\Eloquent\Model. Known filters can precede a single-result terminal. Dynamic find IDs, transformed collections and custom builder methods can stop inference. A matching shape cannot prove runtime behavior. Conditional object alternatives appear under calls with inferred confidence.
