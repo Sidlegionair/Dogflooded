@@ -1,0 +1,13 @@
+# Dogflooded PHP development
+
+Work in php/ on php-native. Upstream Python is retained as historical reference. Never run target code, read .env or load project autoloaders. Register tools explicitly. Update the schema, protocol smoke test and changelog together.
+
+Run from php/ with PHP 8.3+, Composer and Python 3 for the protocol test.
+
+    composer install --no-plugins --no-scripts
+    vendor/bin/phpunit --bootstrap vendor/autoload.php tests
+    vendor/bin/phpstan analyse --debug --level=max src
+    vendor/bin/phpcs --standard=PSR12 src bin/dogflooded tests
+    python3 tests/protocol.py
+
+Consult ROADMAP.md before resuming. Keep confidence evidence and source fidelity ahead of savings. Never change global client settings or remove RTK or Code Graph.

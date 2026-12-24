@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dog;
+
+use Mcp\Schema\Content\TextContent;
+use Mcp\Schema\Request\CallToolRequest;
+use Mcp\Schema\Result\CallToolResult;
+use Mcp\Schema\ServerCapabilities;
+use Mcp\Server\RequestContext;
+use Mcp\Server\Server;
+use Mcp\Server\Transport\StdioTransport;
+use Throwable;
+
+final readonly class Transport
+{
+    public function __construct(private Engine $engine)
+    {
+    }
+
+    public function run(): int
+    {
+        $builder = Server::builder()->setServerInfo('dogflooded-php', '0.1.0');
+        $builder->setCapabilities(new ServerCapabilities(resources: false, prompts: false));
+        foreach (self::tools() as $name => [$description, $properties, $required]) {
+            $builder->addTool(
+                handler: fn(RequestContext $context): CallToolResult => $this->invoke($context),
+                name: $name,
+                description: $description,
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => $properties,
+                    'required' => $required,
+                    'additionalProperties' => false,
+                ],
+            );
+        }
+
+        return $builder->build()->run(new StdioTransport(maxLineBytes: 262144));
+    }
+
+    /** @return array<string,array{string,array<string,array<string,mixed>>,list<string>}> */
+    private static function tools(): array
+    {
+        $text = ['type' => 'string', 'maxLength' => 4096];
+        $limit = ['type' => 'integer', 'minimum' => 1, 'maximum' => 100];
+        return [
+            'code_search' => ['Search PHP symbols.', [
+                'query' => $text,
+                'kind' => $text,
+                'path' => $text,
+                'namespace' => $text,
+                'signature' => $text,
+                'limit' => $limit,
+            ], []],
+            'code_orient' => ['Summarize repository or directory.', [
+                'path' => $text,
+                'limit' => $limit,
+            ], []],
+            'code_slice' => ['Read an untrusted source fragment by symbol.', [
+                'symbol' => $text + ['minLength' => 1],
+                'mode' => [
+                    'type' => 'string',
+                    'enum' => ['signature', 'skeleton', 'implementation', 'imports', 'compact'],
+                ],
+                'budget' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000],
+                'force' => ['type' => 'boolean'],
+                'path' => $text,
+            ], ['symbol']],
+            'code_status' => ['Show local index and session health.', [], []],
+            'code_reset' => ['Explicitly reset session or rebuild index.', [
+                'scope' => ['type' => 'string', 'enum' => ['session', 'index']],
+            ], ['scope']],
+        ];
+    }
+
+    private function invoke(RequestContext $context): CallToolResult
+    {
+        $request = $context->getRequest();
+        if (!$request instanceof CallToolRequest) {
+            return CallToolResult::error([new TextContent('{"error":"invalid_request"}')]);
+        }
+        try {
+            $result = $this->engine->call($request->name, $request->arguments);
+            $json = json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            return new CallToolResult([new TextContent($json)], isError: isset($result['error']));
+        } catch (Throwable) {
+            // Keep paths, parser diagnostics and database errors off the wire.
+            return CallToolResult::error([new TextContent('{"error":"operation_failed"}')]);
+        }
+    }
+}

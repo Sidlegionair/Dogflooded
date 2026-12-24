@@ -1,0 +1,101 @@
+"""Offline MCP stdio smoke test. Run with python3 tests/protocol.py."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+SERVER = Path(__file__).resolve().parents[1] / "bin" / "dogflooded"
+
+
+def request(method, ident, **params):
+    data = {"jsonrpc": "2.0", "method": method}
+    if ident is not None:
+        data["id"] = ident
+    if params:
+        data["params"] = params
+    return json.dumps(data)
+
+
+def call(ident, tool, **args):
+    return request("tools/call", ident, name=tool, arguments=args)
+
+
+def exercise(root):
+    messages = [
+        request("initialize", 1, protocolVersion="2025-11-25",
+                capabilities={}, clientInfo={"name": "offline-test", "version": "1"}),
+        request("notifications/initialized", None),
+        request("tools/list", 2),
+        call(3, "code_search", query="Payroll"),
+        call(4, "code_slice", symbol="Payroll::total", mode="implementation"),
+        call(5, "code_status"),
+        call(6, "code_orient"),
+        call(7, "code_reset", scope="session"),
+        call(8, "code_reset", scope="index"),
+        call(9, "code_slice", symbol="Payroll::total", force=1),
+        call(10, "code_search", root="/"),
+        call(11, "code_search", limit=-1),
+        call(12, "code_reset"),
+        call(13, "code_slice", symbol="Payroll", mode="eval"),
+        call(14, "shell"),
+        "{",
+        " " * 262144 + request("ping", "discarded"),
+        request("ping", "still-alive"),
+    ]
+    completed = subprocess.run(
+        [SERVER, "--root", root, "--exclude", "Ignored.php",
+         "--exclude=Excluded.php", "--refresh-ms", "0"],
+        input="\n".join(messages) + "\n", text=True, capture_output=True,
+        env={**os.environ, "XDG_CACHE_HOME": str(root.parent / "cache")},
+        check=True, timeout=20,
+    )
+    assert not completed.stderr, completed.stderr
+    assert "PayrollHidden" not in completed.stdout
+    replies = [json.loads(line) for line in completed.stdout.splitlines()]
+    assert all(r["jsonrpc"] == "2.0" for r in replies)
+    assert [r.get("id") for r in replies] == [*range(1, 15), None, "still-alive"]
+    assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
+    assert replies[0]["result"]["capabilities"] == {"tools": {}}
+    tools = replies[1]["result"]["tools"]
+    assert {t["name"] for t in tools} == {
+        "code_search", "code_orient", "code_slice", "code_status", "code_reset",
+    }
+    assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
+    for response in replies[2:8]:
+        result = response["result"]
+        assert not result.get("isError"), response
+        text = result["content"][0]["text"]
+        json.loads(text)
+        if response["id"] == 3:
+            assert "Payroll::total" in text
+        if response["id"] == 4:
+            assert "return 731;" in text
+    for response in replies[8:14]:
+        assert response["error"]["code"] == -32602, response
+    assert replies[-2]["error"]["code"] == -32700
+    assert replies[-1]["result"] == {}
+
+
+def main():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory) / "app"
+        root.mkdir()
+        (root / "Payroll.php").write_text(
+            "<?php class Payroll { public function total(): int { return 731; } }"
+        )
+        for name in ("Ignored", "Excluded"):
+            (root / f"{name}.php").write_text(f"<?php class PayrollHidden{name} {{}}")
+        before = {p.name: p.read_bytes() for p in root.iterdir()}
+        exercise(root)
+        assert before == {p.name: p.read_bytes() for p in root.iterdir()}
+        for args in ([], ["--root", root, "--root", root], ["--root", root, "--bad"]):
+            result = subprocess.run([SERVER, *args], input=b"", capture_output=True, timeout=5)
+            assert result.returncode == 2 and not result.stdout
+    print("MCP stdio smoke test passed")
+
+
+if __name__ == "__main__":
+    main()
