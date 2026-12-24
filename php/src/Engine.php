@@ -20,6 +20,7 @@ final class Engine
     {
         $this->index->refresh($name === 'code_reset' && ($args['scope'] ?? null) === 'index');
         return match ($name) {
+            'code_graph'=>(new Graph($this->index))->traverse($args),
             'code_status'=>$this->index->status(),
             'code_reset'=>['reset' => $args['scope']],
             'code_search'=>['symbols' => $this->index->search($args)],

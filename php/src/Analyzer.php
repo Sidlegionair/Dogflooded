@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dog;
 
+use Closure;
 use PhpParser\Error;
 use PhpParser\ErrorHandler\Collecting;
 use PhpParser\Node;
@@ -13,6 +14,7 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
+use PHPStan\PhpDocParser\Ast\Type;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\ConstExprParser;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
@@ -37,8 +39,15 @@ final class Analyzer
     private string $code;
     private string $namespace = '';
 
-    public function __construct()
+    /** @var array<string,string> */
+    private array $aliases = [];
+    /** @var (Closure(Node,string,?string,string):list<Edge>)|null */
+    private readonly ?Closure $resolver;
+
+    /** @param (callable(Node,string,?string,string):list<Edge>)|null $resolver */
+    public function __construct(?callable $resolver = null)
     {
+        $this->resolver = $resolver === null ? null : $resolver(...);
         $this->parser = (new ParserFactory())->createForNewestSupportedVersion();
         $config = new ParserConfig([]);
         $constants = new ConstExprParser($config);
@@ -52,7 +61,7 @@ final class Analyzer
         $this->path = $path;
         $this->code = $code;
         $this->namespace = '';
-        $this->imports = $this->symbols = [];
+        $this->aliases = $this->imports = $this->symbols = [];
         $errors = new Collecting();
         try {
             $nodes = $this->parser->parse($code, $errors) ?? [];
@@ -81,7 +90,7 @@ final class Analyzer
         foreach ($nodes as $node) {
             if ($node instanceof Stmt\Namespace_) {
                 $this->namespace = $node->name?->toString() ?? '';
-                $this->imports = [];
+                $this->aliases = $this->imports = [];
                 if ($node->name !== null) {
                     $this->imports[] = 'namespace ' . $this->namespace . ';';
                 }
@@ -90,6 +99,12 @@ final class Analyzer
             }
             if ($node instanceof Stmt\Use_ || $node instanceof Stmt\GroupUse) {
                 $this->imports[] = $this->source($node);
+                $prefix = $node instanceof Stmt\GroupUse ? $node->prefix . '\\' : '';
+                foreach ($node->uses as $use) {
+                    if (($node->type | $use->type) === Stmt\Use_::TYPE_NORMAL) {
+                        $this->aliases[$use->getAlias()->toLowerString()] = $prefix . $use->name;
+                    }
+                }
                 continue;
             }
             if ($node instanceof Stmt\Nop || ($node instanceof Stmt\Declare_ && $node->stmts === null)) {
@@ -211,7 +226,7 @@ final class Analyzer
                 default => 'class',
             };
             $owner = $this->add($node, $kind, $class);
-            $types = [];
+            $types = $this->properties($node, $class);
             $parents = match (true) {
                 $node instanceof Stmt\Class_ && $node->extends !== null => [$node->extends],
                 $node instanceof Stmt\Interface_ => $node->extends,
@@ -233,16 +248,23 @@ final class Analyzer
                 default => ['closure', '@closure:' . $offset],
             };
             $owner = $this->add($node, $kind, $id);
-            $types = [];
+            if ($node instanceof Stmt\Function_) {
+                $types = [];
+            } elseif ($node instanceof Expr\Closure) {
+                $isProperty = static fn(string $k): bool => str_starts_with($k, '->');
+                $types = array_filter($types, $isProperty, ARRAY_FILTER_USE_KEY);
+            }
             foreach ($node->getParams() as $param) {
                 if ($param->var instanceof Expr\Variable && is_string($param->var->name)) {
                     $variable = $param->var->name;
+                    unset($types[$variable]);
                     $type = $param->type instanceof Node\NullableType ? $param->type->type : $param->type;
                     if ($type instanceof Node\Name) {
                         $types[$variable] = $this->name($type, $class);
                     }
                     if ($param->flags !== 0 && $class !== null) {
-                        $this->add($param, 'property', $class . '::$' . $variable);
+                        $prop = $this->add($param, 'property', $class . '::$' . $variable);
+                        $this->typeEdges($prop, $param->type, $class, 'property');
                     }
                 }
                 $this->typeEdges($owner, $param->type, $class, 'parameter');
@@ -265,6 +287,12 @@ final class Analyzer
         }
         if ($owner !== null) {
             $this->references($owner, $node, $class, $types);
+            if ($this->resolver !== null) {
+                $id = $this->symbols[$owner]['id'];
+                foreach (($this->resolver)($node, $id, $class, $this->path) as $edge) {
+                    $this->symbols[$owner]['edges'][] = $edge;
+                }
+            }
         }
         foreach ($node->getSubNodeNames() as $key) {
             $value = $node->{$key};
@@ -274,6 +302,31 @@ final class Analyzer
                 }
             }
         }
+    }
+
+    /** @return array<string,string> */
+    private function properties(Stmt\ClassLike $node, string $class): array
+    {
+        $properties = [];
+        foreach ($node->getProperties() as $declaration) {
+            $type = $declaration->type;
+            $type = $type instanceof Node\NullableType ? $type->type : $type;
+            if ($type instanceof Node\Name) {
+                foreach ($declaration->props as $property) {
+                    $properties['->' . $property->name] = $this->name($type, $class);
+                }
+            }
+        }
+        foreach ($node->getMethod('__construct')->params ?? [] as $param) {
+            $type = $param->type instanceof Node\NullableType ? $param->type->type : $param->type;
+            if (
+                $param->flags !== 0 && $type instanceof Node\Name
+                && $param->var instanceof Expr\Variable && is_string($param->var->name)
+            ) {
+                $properties['->' . $param->var->name] = $this->name($type, $class);
+            }
+        }
+        return $properties;
     }
 
     private function typeEdges(int $owner, ?Node $type, ?string $class, string $relation): void
@@ -298,6 +351,30 @@ final class Analyzer
             foreach ($node->traits as $trait) {
                 $this->edge($owner, $trait, $this->name($trait, $class), 'trait', 'exact', 'use');
             }
+            foreach ($node->adaptations as $adaptation) {
+                $source = $adaptation->trait ?? (count($node->traits) === 1 ? $node->traits[0] : null);
+                $traitName = $source === null ? '?' : $this->name($source, $class);
+                $target = $traitName . '::' . $adaptation->method;
+                $confidence = $source === null ? 'unresolved' : 'exact';
+                $this->edge($owner, $adaptation, $target, 'adaptation', $confidence, 'trait adaptation');
+                if ($adaptation instanceof Stmt\TraitUseAdaptation\Alias && $adaptation->newName !== null) {
+                    $alias = $this->add($adaptation, 'alias', $class . '::' . $adaptation->newName);
+                    $this->edge($alias, $adaptation, $target, 'alias', $confidence, 'trait alias');
+                }
+            }
+        } elseif ($node instanceof Expr\Throw_) {
+            $new = $node->expr;
+            $type = $new instanceof Expr\New_ && $new->class instanceof Node\Name ? $new->class : null;
+            $target = $type === null ? '?' : $this->name($type, $class);
+            $confidence = $type === null || $type->isSpecialClassName() ? 'unresolved' : 'exact';
+            $this->edge($owner, $node, $target, 'throws', $confidence, 'throw');
+        } elseif ($node instanceof Expr\ClassConstFetch && $node->class instanceof Node\Name) {
+            $target = $this->name($node->class, $class);
+            $constant = $node->name instanceof Node\Identifier ? $node->name->toString() : '?';
+            $literal = strtolower($constant) === 'class';
+            $confidence = $node->class->isSpecialClassName() || $constant === '?' ? 'unresolved' : 'exact';
+            $target = $literal ? $target : $target . '::' . $constant;
+            $this->edge($owner, $node, $target, 'references', $confidence, 'class constant');
         } elseif ($node instanceof Node\Attribute) {
             $this->edge($owner, $node, $this->name($node->name, $class), 'attribute', 'exact', 'attribute');
         } elseif ($node instanceof Expr\New_ && $node->class instanceof Node\Name) {
@@ -321,6 +398,14 @@ final class Analyzer
                 }
             } elseif ($node->var instanceof Expr\Variable && is_string($node->var->name)) {
                 $receiver = $node->var->name === 'this' ? $class : ($types[$node->var->name] ?? null);
+            } elseif (
+                ($node->var instanceof Expr\PropertyFetch || $node->var instanceof Expr\NullsafePropertyFetch)
+                && $node->var->var instanceof Expr\Variable && $node->var->var->name === 'this'
+                && $node->var->name instanceof Node\Identifier
+            ) {
+                $receiver = $types['->' . $node->var->name] ?? null;
+            } elseif ($node->var instanceof Expr\New_ && $node->var->class instanceof Node\Name) {
+                $receiver = $this->name($node->var->class, $class);
             }
             $method = $node->name instanceof Node\Identifier ? $node->name->toString() : '?';
             $dynamic = $receiver === null || $method === '?'
@@ -328,11 +413,47 @@ final class Analyzer
             $confidence = $dynamic ? 'unresolved' : 'inferred';
             $this->edge($owner, $node, ($receiver ?? '?') . '::' . $method, 'calls', $confidence, 'method dispatch');
         }
-        if ($node instanceof Node\FunctionLike && ($comment = $node->getDocComment()) !== null) {
+        if (
+            ($node instanceof Node\FunctionLike || $node instanceof Stmt\ClassLike || $node instanceof Stmt\Property)
+            && ($comment = $node->getDocComment()) !== null
+        ) {
             $doc = $this->docs->parse(new TokenIterator($this->lexer->tokenize($comment->getText())));
-            foreach ($doc->getThrowsTagValues() as $throws) {
-                $this->edge($owner, $node, (string) $throws->type, 'throws', 'unresolved', '@throws');
+            foreach ($doc->getTags() as $tag) {
+                $type = $tag->value->type ?? null;
+                if ($type instanceof Type\TypeNode) {
+                    $this->docType($owner, $node, $type, $tag->name);
+                }
             }
+        }
+    }
+
+    private function docType(int $owner, Node $node, Type\TypeNode $type, string $tag): void
+    {
+        if ($type instanceof Type\GenericTypeNode) {
+            $this->docType($owner, $node, $type->type, $tag);
+            foreach ($type->genericTypes as $parameter) {
+                $this->docType($owner, $node, $parameter, $tag);
+            }
+        } elseif ($type instanceof Type\UnionTypeNode || $type instanceof Type\IntersectionTypeNode) {
+            foreach ($type->types as $subtype) {
+                $this->docType($owner, $node, $subtype, $tag);
+            }
+        } elseif ($type instanceof Type\NullableTypeNode || $type instanceof Type\ArrayTypeNode) {
+            $this->docType($owner, $node, $type->type, $tag);
+        } elseif ($type instanceof Type\IdentifierTypeNode) {
+            $parts = explode('\\', $type->name, 2);
+            $alias = $this->aliases[strtolower($parts[0])] ?? null;
+            if ($alias !== null) {
+                $target = $alias . (isset($parts[1]) ? '\\' . $parts[1] : '');
+            } elseif (str_starts_with($type->name, '\\')) {
+                $target = substr($type->name, 1);
+            } elseif (isset($parts[1]) || preg_match('/^[A-Z][A-Za-z0-9_]+$/D', $type->name)) {
+                $target = $this->qualified($type->name);
+            } else {
+                return;
+            }
+            $relation = $tag === '@throws' ? 'throws' : 'phpdoc';
+            $this->edge($owner, $node, $target, $relation, 'inferred', $tag);
         }
     }
 }

@@ -4,7 +4,7 @@ The fork retains AussieIce/Dogflooded history, license and original project at 3
 
 ## Upstream review
 
-Inventory covers all 53 tracked entries by subsystem. Inspection was static, with selected code paths reviewed in depth. Upstream tests were not run.
+Inventory covers all 54 tracked entries (30 Python files, 668 function definitions) by subsystem. Inspection was static, with selected code paths reviewed in depth. Upstream tests were not run.
 
 |Subsystem|Decision|Reason|
 |---|---|---|
@@ -21,3 +21,7 @@ Inventory covers all 53 tracked entries by subsystem. Inspection was static, wit
 ## Runtime
 
 Transport registers typed tools explicitly. Engine dispatches to Index, which owns SQLite and calls Analyzer on validated Repository bytes. The parser resolves PHP names without executing declarations. Slice reads revalidate the file hash before using fresh AST spans. Persist bounded redacted signatures and locations, never ASTs or full file blobs. See SECURITY.md for trust assumptions.
+
+## Graph and refresh
+
+SQLite WAL supports concurrent readers. An immediate write transaction reconciles allowed files by SHA-256 on startup and lazily every two seconds. Refresh zero checks every request. Scans read every eligible file, but only changed content is parsed. Deletions cascade to declarations and outgoing edges. Named target references remain valid observations even when a declaration disappears. Resolution by name is independent of declaration availability. Graph traversal uses a single snapshot, bounded breadth-first expansion and Tarjan components over visible edges. Inferred cycles are candidates. Unresolved edges are leaves. No runtime call graph is claimed.

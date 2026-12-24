@@ -68,6 +68,13 @@ final readonly class Transport
                 'force' => ['type' => 'boolean'],
                 'path' => $text,
             ], ['symbol']],
+            'code_graph' => ['Traverse dependencies and candidate cycles.', [
+                'symbol' => $text + ['minLength' => 1],
+                'direction' => ['type' => 'string', 'enum' => ['out', 'in', 'both'], 'default' => 'out'],
+                'depth' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 8, 'default' => 2],
+                'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500, 'default' => 100],
+                'type' => $text + ['minLength' => 1],
+            ], ['symbol']],
             'code_status' => ['Show local index and session health.', [], []],
             'code_reset' => ['Explicitly reset session or rebuild index.', [
                 'scope' => ['type' => 'string', 'enum' => ['session', 'index']],

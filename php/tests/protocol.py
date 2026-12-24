@@ -41,6 +41,8 @@ def exercise(root):
         call(12, "code_reset"),
         call(13, "code_slice", symbol="Payroll", mode="eval"),
         call(14, "shell"),
+        call(15, "code_graph", symbol="Payroll", depth=9),
+        call(16, "code_graph", symbol="Payroll", direction="out", type="implements"),
         "{",
         " " * 262144 + request("ping", "discarded"),
         request("ping", "still-alive"),
@@ -56,12 +58,12 @@ def exercise(root):
     assert "PayrollHidden" not in completed.stdout
     replies = [json.loads(line) for line in completed.stdout.splitlines()]
     assert all(r["jsonrpc"] == "2.0" for r in replies)
-    assert [r.get("id") for r in replies] == [*range(1, 15), None, "still-alive"]
+    assert [r.get("id") for r in replies] == [*range(1, 17), None, "still-alive"]
     assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
     assert replies[0]["result"]["capabilities"] == {"tools": {}}
     tools = replies[1]["result"]["tools"]
     assert {t["name"] for t in tools} == {
-        "code_search", "code_orient", "code_slice", "code_status", "code_reset",
+        "code_search", "code_orient", "code_slice", "code_status", "code_reset", "code_graph",
     }
     assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
     for response in replies[2:8]:
@@ -73,8 +75,10 @@ def exercise(root):
             assert "Payroll::total" in text
         if response["id"] == 4:
             assert "return 731;" in text
-    for response in replies[8:14]:
+    for response in replies[8:15]:
         assert response["error"]["code"] == -32602, response
+    graph = json.loads(replies[15]["result"]["content"][0]["text"])
+    assert graph["edges"][0]["target"] == "Payable"
     assert replies[-2]["error"]["code"] == -32700
     assert replies[-1]["result"] == {}
 
@@ -84,7 +88,7 @@ def main():
         root = Path(directory) / "app"
         root.mkdir()
         (root / "Payroll.php").write_text(
-            "<?php class Payroll { public function total(): int { return 731; } }"
+            "<?php interface Payable {} class Payroll implements Payable { public function total(): int { return 731; } }"
         )
         for name in ("Ignored", "Excluded"):
             (root / f"{name}.php").write_text(f"<?php class PayrollHidden{name} {{}}")

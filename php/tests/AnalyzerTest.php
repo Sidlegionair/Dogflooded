@@ -74,4 +74,34 @@ final class AnalyzerTest extends TestCase
         $result = (new Analyzer())->parse('routes.php', '<?php use API\Route; Route::post("pay", Pay::class);');
         self::assertSame('file', $result['symbols'][0]['kind']);
     }
+
+    public function testGraphExtraction(): void
+    {
+        $code = <<<'CODE'
+        <?php
+        namespace Payroll;
+        use Vendor\{Tax as Levy, Error as Failed};
+        class Pay {
+            use Extras { add as append; }
+            /** @return Collection<Levy> */
+            public function execute(): self {
+                $this->service->apply(hours: 8);
+                self::boot();
+                $other->unknown();
+                throw new Failed();
+            }
+            public function __construct(private Levy $service) {}
+        }
+        CODE;
+        $result = (new Analyzer())->parse('pay.php', $code);
+        self::assertSame([], $result['errors']);
+        $symbols = array_column($result['symbols'], null, 'id');
+        $edges = array_column($symbols['Payroll\Pay::execute']['edges'], null, 'target');
+        self::assertSame('inferred', $edges['Vendor\Tax::apply']['confidence']);
+        self::assertSame('inferred', $edges['Payroll\Pay::boot']['confidence']);
+        self::assertSame('unresolved', $edges['?::unknown']['confidence']);
+        self::assertSame('phpdoc', $edges['Vendor\Tax']['type']);
+        self::assertContains('throws', array_column($symbols['Payroll\Pay::execute']['edges'], 'type'));
+        self::assertSame('Payroll\Extras::add', $symbols['Payroll\Pay::append']['edges'][0]['target']);
+    }
 }

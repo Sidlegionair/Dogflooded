@@ -42,7 +42,7 @@ final class Index
     {
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
-        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 1) {
+        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 2) {
             $this->db->exec('BEGIN IMMEDIATE;
                 DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
@@ -51,7 +51,12 @@ final class Index
                 CREATE INDEX by_name ON symbols(id);
                 CREATE INDEX by_path ON symbols(path);
                 CREATE INDEX by_kind ON symbols(kind,id);
-                PRAGMA user_version=1; COMMIT');
+                CREATE TABLE edges(source TEXT COLLATE NOCASE,target TEXT COLLATE NOCASE,type TEXT,
+                confidence TEXT,path TEXT REFERENCES files ON DELETE CASCADE,line INTEGER,evidence TEXT);
+                CREATE INDEX by_source ON edges(source,type);
+                CREATE INDEX by_target ON edges(target,type);
+                CREATE INDEX by_file ON edges(path);
+                PRAGMA user_version=2; COMMIT');
         }
     }
 
@@ -109,6 +114,12 @@ final class Index
                         $s['id'],$s['kind'],$path,$s['line'],$s['endLine'],
                         mb_strcut(Repository::redact($s['signature']), 0, 2048)
                     ]);
+                    foreach ($s['edges'] as $edge) {
+                        $this->rows('INSERT INTO edges VALUES (?,?,?,?,?,?,?)', [
+                            $s['id'], $edge['target'], $edge['type'], $edge['confidence'], $path,
+                            $edge['line'], Repository::redact($edge['evidence'])
+                        ]);
+                    }
                 }
             }
             foreach (array_keys($known) as $path) {
@@ -127,7 +138,7 @@ final class Index
     public function status(): array
     {
         return $this->rows('SELECT count(*) files,coalesce(sum(errors),0) diagnostics,
-          (SELECT count(*) FROM symbols) symbols FROM files')[0] + [
+          (SELECT count(*) FROM edges) edges,(SELECT count(*) FROM symbols) symbols FROM files')[0] + [
             'lastChanged' => $this->changed,'refreshMs' => $this->refreshMs];
     }
 
