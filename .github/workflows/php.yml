@@ -1,0 +1,34 @@
+name: PHP checks
+on:
+  push:
+    branches: [php-native]
+    paths: ['php/**', '.github/workflows/php.yml']
+  pull_request:
+    paths: ['php/**', '.github/workflows/php.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.3', '8.4']
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, mbstring, posix, xml
+          coverage: none
+      - run: composer install --no-scripts --no-plugins --no-progress
+      - run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests
+      - run: vendor/bin/phpstan analyse --memory-limit=512M --level=max src tests bench
+      - run: vendor/bin/phpcs --standard=PSR12 src bin/dogflooded tests bench
+      - run: python3 tests/protocol.py
+      - run: python3 tests/checkout.py
+      - run: php bench/run.php 2 2
