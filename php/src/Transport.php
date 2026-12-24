@@ -62,9 +62,12 @@ final readonly class Transport
                 'symbol' => $text + ['minLength' => 1],
                 'mode' => [
                     'type' => 'string',
-                    'enum' => ['signature', 'skeleton', 'implementation', 'imports', 'compact'],
+                    'enum' => ['signature', 'skeleton', 'implementation', 'imports', 'compact', 'dependencies'],
                 ],
                 'budget' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000],
+                'knownHash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                'restore' => ['type' => 'boolean'],
+                'dependencies' => ['type' => 'array', 'maxItems' => 24, 'items' => $text + ['minLength' => 1]],
                 'force' => ['type' => 'boolean'],
                 'path' => $text,
             ], ['symbol']],

@@ -31,3 +31,9 @@ SQLite WAL supports concurrent readers. An immediate write transaction reconcile
 Analyzer visits resolved PHP AST nodes and passes them to LaravelResolver. Framework annotations remain inferred or unresolved, even for a literal registration. The presence of a registration does not prove execution. Contract bindings and listener registrations may use a logical source different from the declaring provider. The path and line identify the evidence. PHP declarations are indexed by their actual namespace across all allowed module directories. PSR-4 metadata only describes layout. It never authorizes following a path.
 
 Orientation reads bounded composer.json manifests as JSON. It can sample declarative deptrac.yaml or deptrac.yml at the root with literal directory collectors ending in /.*, optional literal paths and direct ruleset allowlists. No external includes, aliases, custom tags, arbitrary regular expressions or executable PHP configuration. Unsupported inputs are reported. This sample is advisory, not a Deptrac conformance check.
+
+## Session protocol
+
+Each stdio process remembers up to 4,096 content digests indexed by path, identity and representation. Source is returned by default. A reference requires the client to provide knownHash matching the current SHA-256 of the displayed bytes. The process must have seen that complete representation, or the client explicitly asserts possession using restore. A reset clears memory and counters. Force bypasses suppression. Clients must discard acknowledgements when context is lost. No persistent session files.
+
+Budget estimates count source bytes divided by 3.7 and rounded upward per fragment. JSON envelopes, references and omissions are outside the source budget. Whole fragments are omitted rather than cutting declarations halfway. Partial responses never register missing content. --no-metrics disables session counters. Reported savings describe avoided source only.

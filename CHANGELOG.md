@@ -11,3 +11,7 @@ Persist typed edges, graph traversal, cycle detection and incremental reconcilia
 ## M3
 
 Add static framework evidence, PSR-4 orientation and bounded Deptrac checks. 20 tests and 156 assertions plus protocol and static gates passed.
+
+## M4
+
+Add session-scoped, explicitly acknowledged source references, resets, restoration, forced reads and whole-fragment source budgets. 28 tests and 212 assertions plus protocol and static gates passed.

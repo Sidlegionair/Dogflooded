@@ -204,12 +204,27 @@ final class Index
                 'signature'=>$s['signature'],
                 'skeleton'=>$s['skeleton'],
                 'imports'=>trim($s['imports'] . "\n" . $body),
-                'compact'=>$s['skeleton'],
+                'compact'=>self::compact($body),
                 default=>$body
             };
             unset($hit['signature']);
             return $hit + ['mode' => $mode,'source' => Repository::redact($text)];
         }
         return ['error' => 'invalid_span'];
+    }
+
+    private static function compact(string $body): string
+    {
+        // Only shrink indentation tokens. Keep literal strings, comments and line boundaries intact.
+        $output = '';
+        foreach (\PhpToken::tokenize('<?php ' . $body) as $token) {
+            if ($token->pos === 0) {
+                continue;
+            }
+            $output .= $token->id === T_WHITESPACE
+                ? (strpbrk($token->text, "\r\n") === false ? ' ' : "\n")
+                : $token->text;
+        }
+        return $output;
     }
 }

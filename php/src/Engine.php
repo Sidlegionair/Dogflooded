@@ -7,10 +7,15 @@ namespace Dog;
 final class Engine
 {
     private Index $index;
+    private Session $session;
 
-    public function __construct(private readonly Repository $repo, int $refreshMs = 2000)
-    {
+    public function __construct(
+        private readonly Repository $repo,
+        int $refreshMs = 2000,
+        private readonly bool $metrics = true
+    ) {
         $this->index = new Index($repo, $refreshMs);
+        $this->session = new Session($this->index, $metrics);
     }
 
     /** @param array<string,mixed> $args
@@ -19,13 +24,16 @@ final class Engine
     public function call(string $name, array $args): array
     {
         $this->index->refresh($name === 'code_reset' && ($args['scope'] ?? null) === 'index');
+        if ($name === 'code_reset') {
+            $this->session = new Session($this->index, $this->metrics);
+        }
         return match ($name) {
             'code_graph'=>(new Graph($this->index))->traverse($args),
-            'code_status'=>$this->index->status(),
+            'code_status'=>$this->index->status() + ['session' => $this->session->status()],
             'code_reset'=>['reset' => $args['scope']],
             'code_search'=>['symbols' => $this->index->search($args)],
             'code_orient'=>$this->orient($args),
-            'code_slice'=>$this->slice($args),
+            'code_slice'=>$this->session->slice($args),
             default=>['error' => 'unknown_tool']
         };
     }
@@ -49,24 +57,5 @@ final class Engine
                 [$path,is_int($args['limit'] ?? null) ? $args['limit'] : 20]
             )
         ];
-    }
-
-    /** @param array<string,mixed> $args
-     * @return array<string,mixed>
-     */
-    private function slice(array $args): array
-    {
-        $result = $this->index->slice($args);
-        $source = $result['source'] ?? null;
-        if (is_string($source)) {
-            $result['hash'] = hash('sha256', $source);
-            $result['estimatedTokens'] = (int)ceil(strlen($source) / 3.7);
-            if ($result['estimatedTokens'] > ($args['budget'] ?? 8000)) {
-                unset($result['source']);
-                $result['truncated'] = true;
-                $result['omitted'] = [$result['id']];
-            }
-        }
-        return $result;
     }
 }
