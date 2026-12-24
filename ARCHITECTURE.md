@@ -40,7 +40,7 @@ Budget estimates count source bytes divided by 3.7 and rounded upward per fragme
 
 ## Retrieval and impact
 
-Schema 8 stores inclusive byte spans. Implementation reads validate current content before slicing without reparsing. Skeletons and imports use a fresh AST. Every tool reads a consistent SQLite snapshot. Multiple file reads remain subject to concurrent edits. Reverse impact maps a unified diff to new-side line spans and groups reachable evidence. Deleted files cannot be mapped without history. Task retrieval takes up to 24 normalized terms, up to twelve symbol matches and bounded graph walks. Explicit entry points constrain lexical matches to their namespaces. Ranking favours requested symbols, implementations, direct dependencies, task matches, tests and indirect edges. At most 32 candidates are assembled. Results do not rely on embeddings or network calls.
+Schema 9 stores inclusive byte spans. Implementation reads validate current content before slicing without reparsing. Skeletons and imports use a fresh AST. Every tool reads a consistent SQLite snapshot. Multiple file reads remain subject to concurrent edits. Reverse impact maps a unified diff to new-side line spans and groups reachable evidence. Deleted files cannot be mapped without history. Task retrieval takes up to 24 normalized terms, up to twelve symbol matches and bounded graph walks. Explicit entry points constrain lexical matches to their namespaces. Ranking favours requested symbols, implementations, direct dependencies, task matches, tests and indirect edges. At most 32 candidates are assembled. Results do not rely on embeddings or network calls.
 
 ## Static dispatch and framework rules
 
@@ -53,3 +53,9 @@ Laravel registrations recognize resource and API resource actions, literal only/
 TaskTerms splits identifiers, folds common Dutch accents and maps a finite Dutch and English vocabulary onto shared terms. It splits recognized two-part compounds with an optional linking s. Method names carry more weight than class names, framework roles, namespaces, calls, paths and signatures. SQLite stores up to 64 weighted terms per symbol and removes them with the symbol. Rebuild the index after changing the vocabulary.
 
 ServiceDispatch tracks old and new registration keys. A recursive SQLite query follows reverse aliases, config references and bindings to identify callers to reconcile alongside changed files. Resolution explores at most 64 service nodes per call, filters contextual registrations by consumer and preserves alternatives. Derived edges retain the call location and a bounded evidence trail. Inspect the underlying registration edges for provider locations. Static candidates may include inactive providers, overridden defaults, case-insensitive key matches and methods unavailable at runtime.
+
+## Independent MCP servers
+
+The client routes requests. Dogflooded retains nine stdio tools, a private SQLite index and local PHP parsing, including for plain PHP projects. There is no Boost or Laravel MCP dependency, detection, adapter, shared cache or server-to-server connection. Boost runs separately under the application's trust policy. Its runtime access and logs fall outside Dogflooded's read-only boundary. Reconsider coupling only with evidence of a measurable benefit and a security review.
+
+Schema 9 invalidates old graphs for inferred PHPDoc collection elements. PHPStan's PHPDoc parser supplies syntax for annotated parameters, properties and same-class method returns. Selected collection operations preserve element types. Arbitrary transformations and runtime dispatch remain uncertain. Query aliases come from the server operator, expand once and share the 24-term limit. Invalid vocabulary returns invalid_vocabulary on code_context.

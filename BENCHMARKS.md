@@ -91,3 +91,31 @@ Run `php bench/dutch.php` in php/ to reproduce the [current rankings](php/bench/
 These prompts informed vocabulary tuning. This regression set cannot establish performance on unseen repositories or agent task accuracy. The service dispatch tests check specific expected alternatives and invalidation. Production precision and recall remain unmeasured.
 
 The [new 625-module run](php/bench/results/dispatch-625.json) used `php bench/run.php 625 1`. Compared with the earlier 625-module snapshot above, cold indexing increased from 4.11 to 7.39 seconds, index size from 33.69 to 50.88 MB and one-file refresh from 103 to 135 ms. The refresh hashed one file. Warm p95 was 5.70 ms for symbol search and 0.117 ms for graph traversal. All 100 seeded payroll probes passed for context, related tests and routes. These are individual runs on synthetic data. They do not isolate the cost of each change.
+
+## Matched agent comparison
+
+The earlier filesystem comparisons measure retrieval only. No six-arm agent results are available. From php/ run `python3 bench/agents.py trials.json` on independently collected records. This offline scorer never starts an agent, Boost or the target application.
+
+| arm | Enabled alongside native tools |
+|---|---|
+| vanilla | none |
+| boost | Laravel Boost |
+| graph | Code Graph |
+| dog | Dogflooded |
+| dog_boost | Dogflooded and Boost |
+| dog_boost_rtk | Dogflooded, Boost and RTK |
+
+Use a trusted disposable Laravel fixture with synthetic data. Pin the checkout, client, server versions, model, effort, budget, cache policy and grading rubric. Disable unrelated hooks. Randomize order within each task and repeat, reset context and application state, and include tool descriptions and retries in usage. Test source-only, documentation, mixed runtime and change-impact questions. Grade blinded against predetermined answers or tests. Count completed failures and timeouts as unsuccessful. Discard and repeat infrastructure failures across the entire matched block.
+
+The JSON object contains `usd_per_million` with numeric input, cached and output rates, and a `runs` array. Each run supplies these fields.
+
+| Fields | Meaning |
+|---|---|
+| arm, task, repeat | Arm ID, fixed prompt ID and nonnegative integer repetition |
+| revision, model, settings | Nonempty strings identifying identical repository, model and shared experiment settings |
+| input, cached, output | Total input including cached tokens, cached subset and output from client usage |
+| calls, ms, success | All tool calls, elapsed milliseconds and Boolean rubric result |
+
+Use integer counts and actual rates. Leave unavailable experiments unreported. The scorer requires every task and repeat in each arm. It totals tokens, calls and duration and reports the fraction correct. Estimated USD charges uncached input, cached input and output separately and excludes infrastructure. Cost per success includes failed attempts in total spend and is null without successes.
+
+Changes are signed after minus before. Compare each single server with vanilla and Dogflooded directly with Code Graph. Compare the pair with Boost alone for Dogflooded's incremental effect and with Dogflooded alone for Boost's effect. Adding RTK to the pair measures its conditional contribution. Effects can interact. Never attribute the full stack's savings to a single tool.

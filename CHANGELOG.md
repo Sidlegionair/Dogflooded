@@ -43,3 +43,8 @@ Added two reproducible synthetic runs, an isolated Git checkout test, offline in
 - Added local Dutch and English task ranking and a paired retrieval regression check. Schema 8 rebuilds older indexes on first use.
 - Added incremental service call candidates across aliases, facades, contextual bindings, conditional factories and config references. Added nested controller groups and inherited middleware.
 - The MCP input contract is unchanged. See BENCHMARKS.md for the extra indexing cost.
+
+## Unreleased
+
+- Documented independent Boost and Dogflooded client configurations and added offline scoring for six matched agent configurations.
+- Added PHPDoc collection element dispatch, per-process vocabulary and context hints for date and customer comparisons. Schema 9 rebuilds older indexes. The MCP inventory remains at nine tools.

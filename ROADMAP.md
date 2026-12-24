@@ -11,3 +11,13 @@ The php-native branch is an evaluation build. See AGENTS.md for reproducible che
 5. Review the parser limits and secret exclusions against deployment policy. Keep immutable source snapshots or read-only mounts and resource isolation for hostile trees. Cache corruption recovery requires exclusive access.
 
 Keep RTK and Code Graph enabled until measured agent evidence supports a change.
+
+## Engineering priorities
+
+1. Extend PHPStan type inference without loading application autoloaders. Track variables and generic returns across files, Eloquent relationships and query chains, magic methods and macros. Measure inferred call precision and recall on held-out examples.
+2. Expand event, listener and queued job discovery, project conventions and Deptrac boundary analysis.
+3. Profile 50k and 100k files and concurrent agents. Measure refresh latency, lock contention, storage and peak memory.
+4. Rank business rules including effective dates and customer overrides. Improve Git-aware context selection and automatic budget allocation. Check accuracy on unseen Dutch tasks.
+5. Compare against the deployed Code Graph on the same tasks. Dogflooded already supports slices, graph walks, impact and test references. Gaps include complete interprocedural dispatch, measured coverage and historical deleted-file mapping. Record the baseline version and verify its capabilities before claiming relative advantages. Track missed callers, false edges, cost per success and accuracy.
+
+Boost coexistence stays in documentation and matched benchmarks. Keep all nine tools independent of Laravel runtime access.
