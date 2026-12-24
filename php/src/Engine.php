@@ -8,7 +8,7 @@ final class Engine
 {
     private Index $index;
 
-    public function __construct(Repository $repo, int $refreshMs = 2000)
+    public function __construct(private readonly Repository $repo, int $refreshMs = 2000)
     {
         $this->index = new Index($repo, $refreshMs);
     }
@@ -37,6 +37,7 @@ final class Engine
     {
         $path = is_string($args['path'] ?? null) ? $args['path'] : '';
         return [
+            'architecture' => (new Boundaries($this->repo))->overview($this->index),
             'kinds' => $this->index->rows(
                 'SELECT kind,count(*) n FROM symbols WHERE instr(path,?)=1 GROUP BY kind',
                 [$path]

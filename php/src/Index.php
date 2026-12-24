@@ -19,7 +19,7 @@ final class Index
 
     public function __construct(private readonly Repository $repo, private readonly int $refreshMs)
     {
-        $this->parser = new Analyzer();
+        $this->parser = new Analyzer(new LaravelResolver());
         $path = $repo->database();
         try {
             $this->open($path);
@@ -42,7 +42,7 @@ final class Index
     {
         $this->db = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_TIMEOUT => 5]);
         $this->db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
-        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 2) {
+        if ((int)$this->rows('PRAGMA user_version')[0]['user_version'] !== 3) {
             $this->db->exec('BEGIN IMMEDIATE;
                 DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS files;
                 CREATE TABLE files(path TEXT PRIMARY KEY, hash TEXT, errors INTEGER);
@@ -56,7 +56,7 @@ final class Index
                 CREATE INDEX by_source ON edges(source,type);
                 CREATE INDEX by_target ON edges(target,type);
                 CREATE INDEX by_file ON edges(path);
-                PRAGMA user_version=2; COMMIT');
+                PRAGMA user_version=3; COMMIT');
         }
     }
 
@@ -116,7 +116,8 @@ final class Index
                     ]);
                     foreach ($s['edges'] as $edge) {
                         $this->rows('INSERT INTO edges VALUES (?,?,?,?,?,?,?)', [
-                            $s['id'], $edge['target'], $edge['type'], $edge['confidence'], $path,
+                            Repository::redact($edge['source'] ?? $s['id']), Repository::redact($edge['target']),
+                            $edge['type'], $edge['confidence'], $path,
                             $edge['line'], Repository::redact($edge['evidence'])
                         ]);
                     }

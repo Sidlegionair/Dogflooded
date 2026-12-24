@@ -23,7 +23,7 @@ use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 
 /**
- * @phpstan-type Edge array{target:string,type:string,confidence:string,line:int,evidence:string}
+ * @phpstan-type Edge array{source?:string,target:string,type:string,confidence:string,line:int,evidence:string}
  * @phpstan-type Symbol array{id:string,kind:string,start:int,end:int,line:int,endLine:int,signature:string,imports:string,skeleton:string,edges:list<Edge>}
  */
 final class Analyzer

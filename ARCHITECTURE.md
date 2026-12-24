@@ -25,3 +25,9 @@ Transport registers typed tools explicitly. Engine dispatches to Index, which ow
 ## Graph and refresh
 
 SQLite WAL supports concurrent readers. An immediate write transaction reconciles allowed files by SHA-256 on startup and lazily every two seconds. Refresh zero checks every request. Scans read every eligible file, but only changed content is parsed. Deletions cascade to declarations and outgoing edges. Named target references remain valid observations even when a declaration disappears. Resolution by name is independent of declaration availability. Graph traversal uses a single snapshot, bounded breadth-first expansion and Tarjan components over visible edges. Inferred cycles are candidates. Unresolved edges are leaves. No runtime call graph is claimed.
+
+## Laravel and modules
+
+Analyzer visits resolved PHP AST nodes and passes them to LaravelResolver. Framework annotations remain inferred or unresolved, even for a literal registration. The presence of a registration does not prove execution. Contract bindings and listener registrations may use a logical source different from the declaring provider. The path and line identify the evidence. PHP declarations are indexed by their actual namespace across all allowed module directories. PSR-4 metadata only describes layout. It never authorizes following a path.
+
+Orientation reads bounded composer.json manifests as JSON. It can sample declarative deptrac.yaml or deptrac.yml at the root with literal directory collectors ending in /.*, optional literal paths and direct ruleset allowlists. No external includes, aliases, custom tags, arbitrary regular expressions or executable PHP configuration. Unsupported inputs are reported. This sample is advisory, not a Deptrac conformance check.

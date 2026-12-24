@@ -62,7 +62,7 @@ final class Repository
     }
 
     /** @return iterable<string> */
-    public function files(): iterable
+    public function files(bool $manifests = false): iterable
     {
         $pending = [''];
         while (($prefix = array_pop($pending)) !== null) {
@@ -86,7 +86,8 @@ final class Repository
                     $pending[] = $relative . '/';
                 } elseif (
                     $type === 0100000 && $stat['nlink'] === 1 && $stat['size'] <= self::LIMIT
-                    && str_ends_with(strtolower($part), '.php') && is_readable($path)
+                    && ($manifests ? $part === 'composer.json' : str_ends_with(strtolower($part), '.php'))
+                    && is_readable($path)
                 ) {
                     yield $relative;
                 }
@@ -98,7 +99,8 @@ final class Repository
     {
         if (
             strlen($path) > 4096
-            || (!str_ends_with(strtolower($path), '.php') && basename($path) !== 'composer.json')
+            || (!str_ends_with(strtolower($path), '.php') && basename($path) !== 'composer.json'
+                && !in_array($path, ['deptrac.yaml','deptrac.yml'], true))
         ) {
             throw new RuntimeException('Unsupported source path');
         }
